@@ -76,3 +76,34 @@ model VerificationToken {
 
   @@index([userId, type])
 }
+
+/// A design customers can buy. The React component lives in the frontend at
+/// src/templates/<componentKey>/. Its manifest.json (schema, sample data,
+/// name, price) is synced into this table by `pnpm db:seed`.
+model Template {
+  id               String   @id @default(cuid())
+  slug             String   @unique
+  componentKey     String   @unique
+  name             String
+  description      String
+  /// One of the slugs in src/modules/templates/template-categories.ts.
+  category         String
+  tags             String[]
+  priceInPaise     Int
+  /// R2 object keys; public URLs are built from R2_PUBLIC_URL.
+  thumbnailKey     String?
+  previewImageKeys String[] @default([])
+  /// Editable fields (template schema v1, see template-schema.ts).
+  schema           Json
+  schemaVersion    Int      @default(1)
+  /// Sample content shown in the catalog. It must pass publish validation.
+  defaultData      Json
+  isActive         Boolean  @default(true)
+  sortOrder        Int      @default(0)
+  seoTitle         String?
+  seoDescription   String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([isActive, category, sortOrder])
+}

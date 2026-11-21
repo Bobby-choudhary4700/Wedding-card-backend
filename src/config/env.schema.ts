@@ -53,8 +53,30 @@ export const envSchema = z
     // ── Google sign-in (optional; the button is disabled when unset) ──
     GOOGLE_CLIENT_ID: optionalString,
     GOOGLE_CLIENT_SECRET: optionalString,
+
+    // ── Cloudflare R2 (optional until uploads arrive in Phase 5) ──
+    R2_ACCOUNT_ID: optionalString,
+    R2_ACCESS_KEY_ID: optionalString,
+    R2_SECRET_ACCESS_KEY: optionalString,
+    R2_BUCKET: optionalString,
+    /** Public base URL of the bucket (custom domain), e.g. https://cdn.example.com */
+    R2_PUBLIC_URL: z.preprocess(blankToUndefined, z.url().optional()),
   })
   .superRefine((env, ctx) => {
+    const r2 = [
+      env.R2_ACCOUNT_ID,
+      env.R2_ACCESS_KEY_ID,
+      env.R2_SECRET_ACCESS_KEY,
+      env.R2_BUCKET,
+    ];
+    if (r2.some(Boolean) && !r2.every(Boolean)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['R2_BUCKET'],
+        message:
+          'set all of R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_BUCKET, or none',
+      });
+    }
     if (env.NODE_ENV === 'production' && !env.SMTP_URL) {
       // Without SMTP, emails (with their secret links) would only be logged.
       ctx.addIssue({

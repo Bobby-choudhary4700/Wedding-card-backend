@@ -7,6 +7,8 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { MailModule } from './modules/mail/mail.module.js';
 import { UsersModule } from './modules/users/users.module.js';
+import { StorageModule } from './modules/storage/storage.module.js';
+import { TemplatesModule } from './modules/templates/templates.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 @Module({
@@ -27,6 +29,8 @@ import { PrismaModule } from './prisma/prisma.module.js';
     UsersModule,
     HealthModule,
     AuthModule,
+    StorageModule,
+    TemplatesModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

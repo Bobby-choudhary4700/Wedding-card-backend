@@ -77,7 +77,7 @@ A template has two halves that share a `componentKey`:
 | Part | Where it lives | What it is |
 |---|---|---|
 | Component | Frontend `src/templates/<componentKey>/index.tsx` | A React component that renders `data` |
-| Schema + default data | Backend seed → `Template.schema`, `Template.defaultData` | The list of editable fields, with sample content |
+| Manifest | Frontend `src/templates/<componentKey>/manifest.json` → synced to `Template` by the backend seed | Name, category, price, the editable fields and sample content |
 
 A user's invitation stores only `data` (JSON). The **generic editor** reads the schema, builds the form, and shows `<Component data={draft} />` live beside it. The backend validates `data` against the schema on every save.
 
@@ -417,18 +417,18 @@ NEXT_PUBLIC_CDN_URL=
 
 Each phase ends with something working that can be demoed. Tick tasks off as they're done.
 
-### Phase 0 — Project setup ✅ (2026-11-21; DB checks still need your local `DATABASE_URL`, see note)
+### Phase 0 — Project setup ✅ (2026-11-21)
 - [x] Backend: scaffold NestJS 12 (pnpm, strict TS, oxlint + Prettier, Vitest), `ConfigModule` with Zod env validation, global Zod validation pipe, error-format filter, `/v1` versioning, `/health` (checks the DB)
 - [x] Backend: `docker-compose.yml` (Postgres 18), Prisma 7 setup (`prisma.config.ts`, driver adapter), `PrismaService`
 - [x] Backend: `.env.example`, README with setup steps
 - [x] Frontend: scaffold Next.js 16 (App Router, TS, Tailwind 4, shadcn/ui), `/api/*` rewrite to `API_URL`, base layout (header, footer, skip link), fonts, wedding colour tokens, env validation
 - [x] Frontend: `.env.example`, README
 - [x] Fill in the **Commands** section of CLAUDE.md
-- [ ] Run `pnpm test:e2e` in the backend once `DATABASE_URL` in `.env` points at your local Postgres (the 2 health tests need a database)
+- [x] `pnpm test:e2e` passes against the local Postgres
 
 > **Note:** the first Prisma migration ships with the `User` model in Phase 1. A migration with no models would be empty.
 
-### Phase 1 — Authentication & roles ✅ (2026-11-21; e2e tests waiting on your local `DATABASE_URL`)
+### Phase 1 — Authentication & roles ✅ (2026-11-21)
 - [x] User, Session and VerificationToken models + migration (`prisma/migrations/20261121000000_auth`)
 - [x] Register / login / logout / refresh with httpOnly cookies and race-safe refresh rotation with reuse detection
 - [x] Global JWT guard + `@Public()`, `RolesGuard` + `@Roles()`, `@CurrentUser()`
@@ -438,18 +438,22 @@ Each phase ends with something working that can be demoed. Tick tasks off as the
 - [x] Seed one admin user from env (`pnpm db:seed`)
 - [x] Frontend: login, signup, forgot/reset and verify pages; `?next=` handling with safe-redirect check; `proxy.ts` protecting `/dashboard` and silently refreshing; `getCurrentUser()`/`requireUser()` server helpers; placeholder dashboard
 - [x] e2e tests written (`test/auth.e2e-spec.ts`: register, login, me, refresh rotation, reuse and races, logout, verify, reset, roles, Google redirects, rate limit)
-- [ ] Run `pnpm test:e2e` against your database (the global setup applies migrations first)
+- [x] `pnpm test:e2e` passes against the real database
 
 > **Deviations:** there's no client-side `useMe` (TanStack Query) hook yet. The user is read on the server with `getCurrentUser()` inside `<Suspense>`, which is what Next 16 Cache Components recommends. TanStack Query arrives with the editor (Phase 5), when there's client data to cache. Login is allowed before email verification; Phase 4 decides whether checkout requires a verified email.
 
-### Phase 2 — Template system
-- [ ] Template model + migration
-- [ ] Schema format v1: Zod definition for the schema itself, plus a `schemaToZod()` that builds the validator for invitation data
-- [ ] `GET /templates`, `/templates/categories`, `/templates/:slug`
-- [ ] R2 service (S3 client, presign PUT, public URL helper)
-- [ ] Seed script: reads `prisma/seed/templates/*.json`, uploads thumbnails to R2, and upserts templates
-- [ ] Frontend: template registry + **2–3 original starter templates** built as components (mobile-first, with animations)
-- [ ] Frontend: `<TemplateRenderer componentKey data />` with a fallback for unknown keys
+### Phase 2 — Template system ✅ (2026-11-21)
+- [x] Template model + migration (`prisma/migrations/20261121010000_templates`)
+- [x] Schema format v1: Zod definition for the schema itself (`template-schema.ts`), plus `schemaToZod(schema, 'draft' | 'publish')`. Drafts allow blanks; publish enforces required fields and minItems. Links must be http(s) and images https or same-site.
+- [x] `GET /templates` (filter, search, sort, paginate), `/templates/categories`, `/templates/:slug`. Public, with Cache-Control headers.
+- [x] R2 storage service (S3 client, presigned PUT with signed content type/length, public URL helper). Optional until Phase 5.
+- [x] Seed syncs templates from the frontend manifests (validated first), and uploads thumbnails to R2 when R2 is configured. Plus `pnpm templates:check`.
+- [x] Frontend: template registry with lazy loading and **2 original starter templates**: *Royal Marigold* (Indian, ₹1,499) and *Sage & Linen* (minimal, ₹999). Mobile-first, with CSS scroll animations and a countdown.
+- [x] Frontend: `<TemplateRenderer componentKey data />` with a fallback for unknown keys, plus dev-only previews at `/dev/templates`
+- [x] Migrations applied, `pnpm db:seed` synced both templates, and `pnpm test:e2e` passes (34 tests: app, auth, templates)
+- [ ] Look at both templates in a browser on phone and desktop widths (not yet seen visually)
+
+> **Changes from the plan:** manifests (schema, sample data, price) live **next to the component in the frontend** instead of in a backend seed folder, so each template is one self-contained, previewable, type-checked unit. The backend still validates and stores them. There are no thumbnail images yet; they arrive in Phase 3 (screenshots of the live designs). Until the admin dashboard (Phase 8), re-running the seed overwrites a template's name and price from its manifest.
 
 ### Phase 3 — Public site & SEO
 - [ ] Landing page

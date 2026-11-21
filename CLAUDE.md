@@ -63,17 +63,21 @@ Run from `Wedding-card-backend/`:
 | New migration from schema changes | `pnpm db:migrate --name <change>` |
 | Apply migrations (CI / prod) | `pnpm db:deploy` |
 | Regenerate the Prisma client | `pnpm db:generate` |
-| Create/refresh the admin user (ADMIN_EMAIL/ADMIN_PASSWORD) | `pnpm db:seed` |
+| Sync templates from the frontend manifests and create/refresh the admin user | `pnpm db:seed` |
+| Validate the frontend template manifests (no DB needed) | `pnpm templates:check` |
 | Local Postgres via Docker (optional) | `docker compose up -d` |
 
 Before you present backend work, run `pnpm typecheck && pnpm lint && pnpm test`, plus `pnpm test:e2e` when the database is available.
 
 ## Core architecture rules
 
-1. **A template is a React component plus a JSON field schema.** It is never raw HTML that users edit.
-   - The component lives in the frontend under `src/templates/<componentKey>/`, and is registered in `src/templates/registry.ts`.
-   - The schema and sample data live in the backend seed (`prisma/seed/templates/<componentKey>.json`) and are stored in the `Template` table.
-   - The `componentKey` connects them. It must match exactly in both repos.
+1. **A template is a React component plus a `manifest.json`.** It is never raw HTML that users edit. Both live together in the frontend under `src/templates/<componentKey>/`:
+   - `index.tsx`: the component (default export), registered in `src/templates/registry.ts` and `src/templates/manifests.ts`.
+   - `manifest.json`: name, category, price, the field schema (format v1) and sample `defaultData`.
+   - The backend validates manifests (`pnpm templates:check`) and syncs them into the `Template` table (`pnpm db:seed`, which reads `TEMPLATES_DIR`, default `../Wedding-Card/src/templates`). The sample data must pass publish validation.
+   - Components read data **only** through `src/templates/data.ts` helpers (`text`, `list`, `image`, …). Drafts can have any field empty, so show `orPlaceholder()` for required fields and hide optional sections when they're empty. Links go through `safeHref()`, and colours through `color()`.
+   - Each template loads its own fonts with `next/font`. Shared motion lives in `shared/motion.module.css`, which is pure CSS and respects reduced-motion settings. Reuse repeated SVG shapes with `<symbol>`/`<use>`, to keep pages light.
+   - The schema format and validator are in the backend at `src/modules/templates/template-schema.ts`, mirrored as TypeScript types in the frontend's `src/templates/types.ts`. Keep the two in sync.
 2. **A user's content is JSON** (`Invitation.data`). The backend validates it against the template schema on every save. Rendering is always `<Component data={invitation.data} />`.
 3. **The editor is generic.** It builds its form from the schema. Never write a template-specific editor.
 4. **The frontend talks to the API through a Next.js rewrite** (`/api/*` → `API_URL`). This keeps auth cookies same-origin and avoids CORS. Don't call the backend's origin directly from the browser.

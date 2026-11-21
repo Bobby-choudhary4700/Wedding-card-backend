@@ -63,7 +63,8 @@ The app refuses to start if a required environment variable is missing or invali
 | `pnpm db:migrate --name <change>` | Create and apply a migration from `prisma/schema.prisma` |
 | `pnpm db:deploy` | Apply pending migrations (CI/production) |
 | `pnpm db:generate` / `pnpm db:studio` | Regenerate the Prisma client / open Prisma Studio |
-| `pnpm db:seed` | Create or refresh the admin user from `ADMIN_EMAIL` / `ADMIN_PASSWORD` |
+| `pnpm db:seed` | Sync templates from the frontend manifests, and create or refresh the admin user |
+| `pnpm templates:check` | Validate every template manifest (no database needed) |
 
 ## Project layout
 
@@ -90,6 +91,17 @@ test/                     e2e tests
 - Errors always look like `{ "error": { "code": "NOT_FOUND", "message": "…", "details"?: … } }`.
 - Request bodies are validated with Zod. Invalid input returns `400` with `code: "VALIDATION_ERROR"` and a `details` list of `{ path, message }`.
 - Every route requires sign-in unless it's marked `@Public()`. The session lives in two httpOnly cookies: `access_token` (15-minute JWT) and `refresh_token` (30-day opaque token that rotates on each refresh).
+
+## Templates
+
+Each template's manifest (fields, sample content, name, price) lives next to its React component in the frontend, at `src/templates/<key>/manifest.json`.
+`pnpm db:seed` validates every manifest and syncs it into the `Template` table. It reads `TEMPLATES_DIR`, default `../Wedding-Card/src/templates`, so check out both repos side by side.
+
+| Method & path | Notes |
+|---|---|
+| `GET /v1/templates?category=&q=&sort=&page=&pageSize=` | Active templates. `sort`: `featured` (default), `newest`, `price-asc`, `price-desc` |
+| `GET /v1/templates/categories` | Every category, with how many templates it has |
+| `GET /v1/templates/:slug` | One template, including its schema and sample data. `404 TEMPLATE_NOT_FOUND` |
 
 ## Auth endpoints
 
