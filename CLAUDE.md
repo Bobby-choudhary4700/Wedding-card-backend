@@ -109,7 +109,10 @@ Before you present backend work, run `pnpm typecheck && pnpm lint && pnpm test`,
 - Server components by default. Add `"use client"` only for interactive parts (editor, checkout, forms).
 - Read env through `@/lib/env/public` (`NEXT_PUBLIC_*`) or `@/lib/env/server` (`server-only`). Brand name and site settings live in `@/config/site`.
 - Design tokens are in `src/app/globals.css` (ivory, rose and gold palette; `font-heading` is Cormorant Garamond, `font-sans` is Geist). Use the semantic classes (`bg-primary`, `text-muted-foreground`, `text-gold`); never hard-code hex colours in components. Template components are the exception, since each has its own look.
-- Public pages (`/`, `/templates`, `/templates/[slug]`) are prerendered and cached (`"use cache"`), and export `generateMetadata`.
+- Public pages (`/`, `/templates`, `/templates/[slug]`) are prerendered and cached, and export `generateMetadata` with their own `alternates.canonical` (never set a canonical in a layout). Catalog data comes **only** from `@/lib/api/catalog` (`'use cache'`, `cacheLife` per branch, tag `templates`). Only one `cacheLife()` call may run per invocation, and it takes a literal profile name.
+- Route groups: `app/(site)` has the header and footer; `app/(bare)` is full-screen (previews, and published invites later). Dynamic routes export `generateStaticParams` (from `@/lib/api/static-params`, which falls back to local manifests) and await `params` **outside** `<Suspense>`. Anything that reads cookies or `searchParams` goes **inside** `<Suspense>`.
+- Prefer zero-JS markup on public pages (for example `<details>` over an accordion), and lazy facades for heavy embeds (see `live-preview-frame.tsx`). Check Lighthouse after big changes; the target is 90+.
+- Structured data goes through `<JsonLd>` (`@/components/seo/json-ld`), which escapes `<`.
 - `/dashboard/*` and `/login`-style pages are `noindex`. Published invites (`/i/[slug]`) are `noindex` by default.
 - Template components must render correctly from their `defaultData` alone, because the catalog preview uses it.
 

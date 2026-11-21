@@ -455,13 +455,21 @@ Each phase ends with something working that can be demoed. Tick tasks off as the
 
 > **Changes from the plan:** manifests (schema, sample data, price) live **next to the component in the frontend** instead of in a backend seed folder, so each template is one self-contained, previewable, type-checked unit. The backend still validates and stores them. There are no thumbnail images yet; they arrive in Phase 3 (screenshots of the live designs). Until the admin dashboard (Phase 8), re-running the seed overwrites a template's name and price from its manifest.
 
-### Phase 3 — Public site & SEO
-- [ ] Landing page
-- [ ] `/templates` grid with filters/search; category pages
-- [ ] Template detail page with gallery, live preview and a Buy button (redirects to login when logged out)
-- [ ] Full-screen preview page
-- [ ] `generateMetadata`, OG images, `sitemap.ts`, `robots.ts`, JSON-LD
-- [ ] Lighthouse check on public pages (target 90+ for SEO and performance)
+### Phase 3 — Public site & SEO ✅ (2026-11-21)
+- [x] Landing page: hero, featured designs (live from the API), how it works, features, categories, FAQ (native `<details>`, FAQPage JSON-LD), closing CTA
+- [x] `/templates` grid with category chips, search, sort and pagination (it works without JS); `/templates/category/[category]` pages
+- [x] Template detail page: phone-frame preview (thumbnail poster, and the live design loads on tap), price, what's included, personalisable sections, a Buy button (→ `/dashboard/checkout/[slug]`, via /login when signed out) and more designs
+- [x] Full-screen preview `/templates/[slug]/preview` (no site chrome; floating back/buy bar; `noindex` with its canonical pointing at the design page)
+- [x] Per-page `generateMetadata` and canonical URLs, OG images (site plus one per design), `sitemap.xml`, `robots.txt`, JSON-LD (Organization, WebSite + SearchAction, FAQPage, ItemList, Product + Offer, BreadcrumbList)
+- [x] Catalog thumbnails: `pnpm thumbnails` screenshots each design's preview in headless Chrome (true phone emulation) → `public/template-thumbnails/<key>.webp`
+- [x] Checkout placeholder `/dashboard/checkout/[slug]` (signed in, shows the chosen design and price; payment comes in Phase 4)
+- [x] Lighthouse (mobile, local production build): `/` 95/100/100/100, `/templates` 95/100/100/100, `/templates/royal-marigold` 94/100/100/100 (perf/a11y/best practices/SEO)
+
+> **Notes:**
+> - Site chrome moved into the `app/(site)` route group. Full-screen pages (previews, and `/i/[slug]` in Phase 6) live in `app/(bare)`.
+> - Unknown designs and categories show the not-found page with `noindex`, but an HTTP **200**, not 404. This is expected with Cache Components: the shell is streamed before the lookup finishes. A hard 404 would need a slug check in `proxy.ts`. Revisit if analytics need real 404s.
+> - Back/forward cache is off on all pages, because the header's account button reads cookies (the HTML is `no-store`). Moving that button to the client would enable it. It's low priority.
+> - When the API is down, catalog pages render "couldn't load" states cached for seconds (not minutes), and builds fall back to the local manifests for static params.
 
 ### Phase 4 — Purchase & Razorpay
 - [ ] Order and WebhookEvent models + migration
