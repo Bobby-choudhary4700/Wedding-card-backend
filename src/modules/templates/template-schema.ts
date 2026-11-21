@@ -188,12 +188,17 @@ export const imageValueSchema = z.strictObject({
 });
 
 /** Only http(s), so a `javascript:` link can never reach a published page. */
+// Messages are shown to customers in the editor, so they're plain-language.
 const safeUrl = z
-  .url({ protocol: /^https?$/, hostname: z.regexes.domain })
-  .max(2048);
+  .url({
+    protocol: /^https?$/,
+    hostname: z.regexes.domain,
+    error: 'Enter a full link, starting with https://',
+  })
+  .max(2048, 'This link is too long');
 
-const isoDate = z.iso.date(); // YYYY-MM-DD
-const isoTime = z.iso.time({ precision: -1 }); // HH:MM
+const isoDate = z.iso.date({ error: 'Pick a date' }); // YYYY-MM-DD
+const isoTime = z.iso.time({ precision: -1, error: 'Pick a time' }); // HH:MM
 
 type ScalarField = Exclude<TemplateField, { type: 'list' }> | ItemField;
 
@@ -219,9 +224,7 @@ function valueSchema(field: ScalarField, mode: DataMode): z.ZodType {
     case 'url':
       return blankable(safeUrl);
     case 'color':
-      return blankable(
-        z.string().regex(/^#[0-9a-fA-F]{6}$/, 'must be #RRGGBB'),
-      );
+      return blankable(z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Pick a colour'));
     case 'toggle':
       return required ? z.boolean() : z.boolean().optional();
     case 'select': {

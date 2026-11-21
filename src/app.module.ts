@@ -11,6 +11,7 @@ import { StorageModule } from './modules/storage/storage.module.js';
 import { TemplatesModule } from './modules/templates/templates.module.js';
 import { InvitationsModule } from './modules/invitations/invitations.module.js';
 import { OrdersModule } from './modules/orders/orders.module.js';
+import { MediaModule } from './modules/media/media.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 @Module({
@@ -35,6 +36,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     TemplatesModule,
     InvitationsModule,
     OrdersModule,
+    MediaModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

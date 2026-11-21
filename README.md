@@ -122,6 +122,25 @@ Without keys, `POST /v1/orders` answers `503 PAYMENTS_UNAVAILABLE` and the site 
 | `POST /v1/webhooks/razorpay` | Razorpay → us. Signature-checked, deduplicated, amount-checked |
 | `GET /v1/invitations`, `GET /v1/invitations/:id` | The signed-in user's invitations (created on payment) |
 
+## Photo uploads
+
+Photos go straight from the browser to storage: `POST /v1/media/uploads` gives a short-lived upload URL, the browser PUTs the file, then `POST /v1/media/:id/confirm`.
+
+- **Development without R2:** files are stored in `LOCAL_UPLOADS_DIR` (default `./uploads`, git-ignored) and served at `/api/v1/media/files/…`. Nothing to set up.
+- **With R2** (required in production): set `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` and `R2_PUBLIC_URL` (the bucket's public custom domain). Then add a **CORS rule** to the bucket (R2 → bucket → Settings → CORS policy), so browsers may PUT to it:
+
+  ```json
+  [{ "AllowedOrigins": ["http://localhost:3000", "https://your-site.example"],
+     "AllowedMethods": ["PUT"], "AllowedHeaders": ["content-type"], "MaxAgeSeconds": 3600 }]
+  ```
+
+| Method & path | Notes |
+|---|---|
+| `POST /v1/media/uploads` | `{ invitationId, contentType, size }`. JPEG/PNG/WebP, ≤ 5 MB, ≤ 60 per invitation |
+| `POST /v1/media/:id/confirm` | → `{ id, url }` once the file has arrived |
+| `DELETE /v1/media/:id` | Deletes the file |
+| `PATCH /v1/invitations/:id` | Editor autosave: `{ title?, data?, baseUpdatedAt? }` |
+
 ## Auth endpoints
 
 | Method & path | Notes |

@@ -39,6 +39,7 @@ model User {
   verificationTokens VerificationToken[]
   orders             Order[]
   invitations        Invitation[]
+  media              Media[]
 }
 
 /// One row per signed-in device. The refresh token cookie is "<id>.<secret>",
@@ -165,8 +166,29 @@ model Invitation {
   user     User     @relation(fields: [userId], references: [id])
   template Template @relation(fields: [templateId], references: [id])
   order    Order    @relation(fields: [orderId], references: [id])
+  media    Media[]
 
   @@index([userId, createdAt])
+}
+
+/// A photo a customer uploaded for an invitation. Created when the upload URL
+/// is issued; `confirmedAt` is set once the file has actually arrived.
+model Media {
+  id           String    @id @default(cuid())
+  userId       String
+  invitationId String
+  /// Storage key: users/<userId>/invitations/<invitationId>/<id>.<ext>
+  key          String    @unique
+  mimeType     String
+  sizeBytes    Int
+  confirmedAt  DateTime?
+  createdAt    DateTime  @default(now())
+
+  user       User       @relation(fields: [userId], references: [id])
+  invitation Invitation @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+
+  @@index([invitationId])
+  @@index([confirmedAt, createdAt])
 }
 
 /// Razorpay webhook deliveries already processed (by X-Razorpay-Event-Id), so retries are no-ops.

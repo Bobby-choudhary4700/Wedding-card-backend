@@ -176,6 +176,24 @@ describe('schemaToZod', () => {
     expect(draft.safeParse({ coverPhoto: { url } }).success).toBe(false);
   });
 
+  it('explains problems in plain language (shown to customers)', () => {
+    const result = draft.safeParse({
+      mapUrl: 'not a link',
+      weddingDate: '14/02/2027',
+      startTime: '7pm',
+      accent: 'red',
+    });
+    const messages = Object.fromEntries(
+      result.error!.issues.map((i) => [i.path.join('.'), i.message]),
+    );
+    expect(messages).toEqual({
+      mapUrl: 'Enter a full link, starting with https://',
+      weddingDate: 'Pick a date',
+      startTime: 'Pick a time',
+      accent: 'Pick a colour',
+    });
+  });
+
   it('trims text and strips unknown keys', () => {
     const parsed = draft.parse({ brideName: '  Priya  ', unknownField: 'x' });
     expect(parsed).toEqual({ brideName: 'Priya' });

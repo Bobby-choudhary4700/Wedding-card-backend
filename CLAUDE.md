@@ -138,6 +138,15 @@ Full design: PLAN.md §4.2.
 - `src/proxy.ts` refreshes expired access tokens before pages render and gates `/dashboard/*`. Add new protected sections to its `isProtected` check, and still call `requireUser()` in the page.
 - After sign-in or sign-out, call `router.replace(...)` and then `router.refresh()`, so server components (header, dashboard) re-render.
 
+## Editor in code
+
+- `/dashboard/invitations/[id]/edit` (app/(bare)) renders `InvitationEditor`. The form is generated from `invitation.schema` by `components/editor/fields.tsx`; add new field types there **and** in the backend's `template-schema.ts`.
+- Edits go through the editor context: `setValue(path, value)` or `updateValue(path, prev => next)` (use the latter in async callbacks). Paths match the API's validation paths (`"events.2.venue"`), which is how server errors are shown on the right field.
+- The live preview is an iframe (`/dashboard/invitations/[id]/frame`) fed over `postMessage` (`preview-messages.ts`, same origin only). Template components must therefore stay client-compatible: no server-only imports and no async components.
+- Autosave lives in `use-autosave.ts`: debounced, one request in flight, sends `baseUpdatedAt`.
+- Photos: `uploadPhoto()` (`@/lib/api/upload`) compresses, then requests an upload URL, PUTs the file and confirms. Backend storage is `MediaService` (R2, or the local-disk driver in development). Invitation data may only reference `MediaService.allowedImagePrefixes(userId)`.
+- The React compiler lint rules are on: don't read or write refs during render, don't create components during render, and keep state updaters pure.
+
 ## Payments in code
 
 - **Never trust client amounts.** `OrdersService.createCheckout` copies `template.priceInPaise` into the order. The body accepts only `templateSlug`.

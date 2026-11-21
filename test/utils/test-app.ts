@@ -99,6 +99,7 @@ export function testEmail(label: string): string {
 /** Deletes test users and their purchases (orders and invitations block user deletion). */
 export async function deleteTestUsers(prisma: PrismaService): Promise<void> {
   const users = { email: { endsWith: `@${TEST_EMAIL_DOMAIN}` } };
+  await prisma.media.deleteMany({ where: { user: users } });
   await prisma.invitation.deleteMany({ where: { user: users } });
   await prisma.order.deleteMany({ where: { user: users } });
   await prisma.user.deleteMany({ where: users });

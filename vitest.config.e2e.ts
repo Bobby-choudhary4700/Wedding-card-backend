@@ -24,6 +24,13 @@ export default defineConfig({
       RAZORPAY_KEY_ID: 'rzp_test_e2e',
       RAZORPAY_KEY_SECRET: 'e2e_key_secret',
       RAZORPAY_WEBHOOK_SECRET: 'e2e_webhook_secret',
+      // R2 off, so uploads use the local-disk driver, in a folder the suite deletes afterwards.
+      R2_ACCOUNT_ID: '',
+      R2_ACCESS_KEY_ID: '',
+      R2_SECRET_ACCESS_KEY: '',
+      R2_BUCKET: '',
+      R2_PUBLIC_URL: '',
+      LOCAL_UPLOADS_DIR: 'uploads-e2e',
     },
   },
 });

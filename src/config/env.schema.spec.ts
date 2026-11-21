@@ -58,6 +58,11 @@ describe('validateEnv', () => {
       RAZORPAY_KEY_ID: 'rzp_live_abc123',
       RAZORPAY_KEY_SECRET: 'secret',
       RAZORPAY_WEBHOOK_SECRET: 'whsec',
+      R2_ACCOUNT_ID: 'acc',
+      R2_ACCESS_KEY_ID: 'key',
+      R2_SECRET_ACCESS_KEY: 'secret',
+      R2_BUCKET: 'bucket',
+      R2_PUBLIC_URL: 'https://cdn.example.com',
     });
     expect(prod.COOKIE_SECURE).toBe(true);
   });

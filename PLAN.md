@@ -332,7 +332,7 @@ All routes are prefixed `/v1`. 🔓 = public, 🔒 = logged in, 👑 = admin.
 |---|---|---|
 | GET | `/invitations` | 🔒 (mine) |
 | GET | `/invitations/:id` | 🔒 owner |
-| PATCH | `/invitations/:id` | 🔒 owner. Saves `data` and `title`; validated against the schema |
+| PATCH | `/invitations/:id` | 🔒 owner. `{ title?, data?, baseUpdatedAt? }`; draft validation, own photos only, ≤ 200 kB, 409 `STALE_INVITATION` if `baseUpdatedAt` is outdated |
 | PATCH | `/invitations/:id/slug` | 🔒 owner. Checks the slug is unique |
 | GET | `/invitations/slug-available?slug=` | 🔒 |
 | POST | `/invitations/:id/publish`, `/unpublish` | 🔒 owner |
@@ -341,9 +341,11 @@ All routes are prefixed `/v1`. 🔓 = public, 🔒 = logged in, 👑 = admin.
 **Media**
 | Method | Path | |
 |---|---|---|
-| POST | `/media/presign` | 🔒 owner of invitation |
-| POST | `/media/confirm` | 🔒 |
+| POST | `/media/uploads` | 🔒 owner of invitation. `{ invitationId, contentType, size }` → upload URL (R2 presigned, or local in dev). JPEG/PNG/WebP, ≤ 5 MB, ≤ 60 per invitation |
+| POST | `/media/:id/confirm` | 🔒 owner. Checks the file arrived at the declared size → `{ id, url }` |
 | DELETE | `/media/:id` | 🔒 owner |
+| PUT | `/media/local/:id?token=` | 🔓 dev only: the local stand-in for the R2 PUT (HMAC token) |
+| GET | `/media/files/*key` | 🔓 dev only: serves confirmed local uploads |
 
 **Ops:** `GET /health` 🔓
 
@@ -485,15 +487,19 @@ Each phase ends with something working that can be demoed. Tick tasks off as the
 
 > **Notes:** Razorpay is called with `fetch` (one endpoint, no SDK). Payments are treated as complete when the checkout signature is valid, so turn on **automatic capture** in the Razorpay dashboard, or authorised payments get refunded. Failed payment attempts are only logged, because the customer can retry on the same order; a FAILED or REFUNDED status arrives with refunds in Phase 8. Login doesn't require a verified email to buy (less friction); receipts go to the account email.
 
-### Phase 5 — Editor playground
-- [ ] Media model + migration (Invitation already exists, since Phase 4)
-- [ ] `GET/PATCH /invitations/:id` with ownership check and schema validation
-- [ ] Media presign / confirm / delete
-- [ ] Frontend: schema-driven form generator covering every v1 field type
-- [ ] Live preview with mobile/desktop toggle; mobile Edit/Preview tabs
-- [ ] Debounced autosave + saved indicator; warning about unsaved changes when leaving
-- [ ] Image upload: client compression → presign → PUT → confirm, with progress
-- [ ] Dashboard home listing the user's invitations
+### Phase 5 — Editor playground ✅ (2026-11-21; R2 uploads untested until R2 is configured)
+- [x] Media model + migration (`20261121030000_media`)
+- [x] `PATCH /invitations/:id`: draft validation against the design schema, photos limited to the owner's uploads, 200 kB cap, conflict check (`baseUpdatedAt` → 409); `GET /invitations/:id` now includes the schema
+- [x] Media uploads / confirm / delete. R2 presigned PUT when configured; **in development without R2, a local-disk driver with the same flow** (HMAC-signed upload URL, size and type enforced while streaming, only confirmed files served). Production requires R2.
+- [x] Frontend: schema-driven form generator for every v1 field type (text, textarea, date, time, url, colour, toggle, select, image, gallery, list with add/remove/reorder)
+- [x] Live preview in an iframe at real device widths (phone 390 / desktop 1280, scaled to fit), updated over `postMessage` as you type; phone layout uses Edit/Preview tabs
+- [x] Debounced autosave (1.2 s) with status (saved / saving / fix fields / reconnecting / changed in another tab) and a warning when leaving with unsaved changes
+- [x] Photo upload: in-browser resize (≤ 2000 px) and WebP re-encoding → upload URL → PUT with progress → confirm
+- [x] After payment, customers land straight in the editor (`/dashboard/invitations/[id]/edit?welcome=1`)
+- [x] Tests: 10 e2e (saves, validation, foreign photos, stale saves, ownership, full upload flow, bad token, wrong type, oversize, unconfirmed files) and 11 unit (tokens, path traversal, URL rules, image discovery, plain-language messages); browser run of the editor (16 checks, including a real photo upload)
+- [ ] **Your step (before production):** configure R2 (see the backend README, including the bucket's CORS rule) and try one upload
+
+> **Notes:** Removing a photo from an invitation doesn't delete the file yet; orphaned and unconfirmed uploads are cleaned up by the scheduled job in Phase 7. The editor's custom photo URL rule means customers can't hotlink external images or reuse another customer's photos.
 
 ### Phase 6 — Publish & share
 - [ ] Slug availability check + update; publish/unpublish endpoints
@@ -505,7 +511,7 @@ Each phase ends with something working that can be demoed. Tick tasks off as the
 ### Phase 7 — Hardening & launch
 - [ ] Error and 404 pages, loading states, toasts
 - [ ] Structured logging, request IDs; Helmet; CORS locked to the frontend
-- [ ] Cron job to clean up unconfirmed media
+- [ ] Cron job to clean up unconfirmed media, and photos no longer referenced by any invitation
 - [ ] Backup plan for Postgres
 - [ ] Deployment: choose hosts, set production env vars, switch Razorpay to live keys, register the webhook URL, add the R2 custom domain
 - [ ] Legal pages: Terms, Privacy, Refund policy (Razorpay requires these)

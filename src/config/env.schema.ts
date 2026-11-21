@@ -76,6 +76,8 @@ export const envSchema = z
     R2_BUCKET: optionalString,
     /** Public base URL of the bucket (custom domain), e.g. https://cdn.example.com */
     R2_PUBLIC_URL: z.preprocess(blankToUndefined, z.url().optional()),
+    /** Development only: where uploads are stored when R2 isn't configured. */
+    LOCAL_UPLOADS_DIR: z.string().default('uploads'),
   })
   .superRefine((env, ctx) => {
     const r2 = [
@@ -84,6 +86,20 @@ export const envSchema = z
       env.R2_SECRET_ACCESS_KEY,
       env.R2_BUCKET,
     ];
+    if (r2.every(Boolean) && !env.R2_PUBLIC_URL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['R2_PUBLIC_URL'],
+        message: 'is required with R2 (uploaded photos are shown from it)',
+      });
+    }
+    if (env.NODE_ENV === 'production' && !r2.every(Boolean)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['R2_BUCKET'],
+        message: 'R2 is required in production (photo uploads)',
+      });
+    }
     if (r2.some(Boolean) && !r2.every(Boolean)) {
       ctx.addIssue({
         code: 'custom',

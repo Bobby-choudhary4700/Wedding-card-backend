@@ -1,5 +1,6 @@
 import {
   DeleteObjectCommand,
+  HeadObjectCommand,
   PutObjectCommand,
   type S3Client,
 } from '@aws-sdk/client-s3';
@@ -115,6 +116,22 @@ export class StorageService {
         CacheControl: cacheControl,
       }),
     );
+  }
+
+  /** Size and type of a stored object, or null if it doesn't exist. */
+  async headObject(
+    key: string,
+  ): Promise<{ size: number; contentType?: string } | null> {
+    const { client, bucket } = this.require();
+    try {
+      const head = await client.send(
+        new HeadObjectCommand({ Bucket: bucket, Key: key }),
+      );
+      return { size: head.ContentLength ?? 0, contentType: head.ContentType };
+    } catch (error) {
+      if ((error as { name?: string }).name === 'NotFound') return null;
+      throw error;
+    }
   }
 
   async deleteObject(key: string): Promise<void> {

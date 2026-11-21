@@ -22,6 +22,8 @@ export function configureApp(app: NestExpressApplication): void {
     parseTrustProxy(config.get('TRUST_PROXY', { infer: true })),
   );
   app.use(cookieParser());
+  // Editor saves can exceed express's 100 kB default. The service caps content at 200 kB.
+  app.useBodyParser('json', { limit: '256kb' });
 
   // Routes are served as /v1/...; a later v2 can live next to it.
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
