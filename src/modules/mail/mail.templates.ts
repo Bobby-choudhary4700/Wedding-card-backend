@@ -52,3 +52,35 @@ export function passwordResetEmail(name: string, link: string) {
     text: `Hi ${name},\n\nReset your password (valid for 1 hour):\n${link}\n\nIf you didn't request this, you can ignore this email.`,
   };
 }
+
+export function orderConfirmationEmail(
+  name: string,
+  order: {
+    templateName: string;
+    amountInPaise: number;
+    paymentId: string;
+    link: string;
+  },
+) {
+  const amount = new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 2,
+  }).format(order.amountInPaise / 100);
+  const safeName = escapeHtml(name);
+  const safeTemplate = escapeHtml(order.templateName);
+  return {
+    subject: `Payment received: your ${order.templateName} invitation is ready`,
+    html: layout(
+      'Thank you! Your invitation is ready',
+      `<p style="font-family:Arial,sans-serif;line-height:1.5">Hi ${safeName}, we've received your payment of <strong>${amount}</strong> for the <strong>${safeTemplate}</strong> design. Your invitation is ready for you to personalise.</p>
+<p style="font-family:Arial,sans-serif;font-size:13px;color:#7a6a6a">Payment reference: ${escapeHtml(order.paymentId)}</p>${button(order.link, 'Personalise your invitation')}`,
+    ),
+    text: `Hi ${name},
+
+We've received your payment of ${amount} for the ${order.templateName} design. Your invitation is ready to personalise:
+${order.link}
+
+Payment reference: ${order.paymentId}`,
+  };
+}

@@ -54,6 +54,21 @@ export const envSchema = z
     GOOGLE_CLIENT_ID: optionalString,
     GOOGLE_CLIENT_SECRET: optionalString,
 
+    // ── Razorpay (optional in development; payments return 503 without keys) ──
+    RAZORPAY_KEY_ID: z.preprocess(
+      blankToUndefined,
+      z
+        .string()
+        .regex(
+          /^rzp_(test|live)_\w+$/,
+          'must look like rzp_test_… or rzp_live_…',
+        )
+        .optional(),
+    ),
+    RAZORPAY_KEY_SECRET: optionalString,
+    /** Set in Razorpay Dashboard → Webhooks. Used to verify webhook signatures. */
+    RAZORPAY_WEBHOOK_SECRET: optionalString,
+
     // ── Cloudflare R2 (optional until uploads arrive in Phase 5) ──
     R2_ACCOUNT_ID: optionalString,
     R2_ACCESS_KEY_ID: optionalString,
@@ -83,6 +98,24 @@ export const envSchema = z
         code: 'custom',
         path: ['SMTP_URL'],
         message: 'is required in production',
+      });
+    }
+    if (Boolean(env.RAZORPAY_KEY_ID) !== Boolean(env.RAZORPAY_KEY_SECRET)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['RAZORPAY_KEY_SECRET'],
+        message: 'set both RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET, or neither',
+      });
+    }
+    if (
+      env.NODE_ENV === 'production' &&
+      (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_WEBHOOK_SECRET)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['RAZORPAY_KEY_ID'],
+        message:
+          'RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET are required in production',
       });
     }
     if (Boolean(env.GOOGLE_CLIENT_ID) !== Boolean(env.GOOGLE_CLIENT_SECRET)) {

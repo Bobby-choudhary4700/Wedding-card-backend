@@ -20,6 +20,10 @@ export default defineConfig({
       GOOGLE_CLIENT_ID: '',
       GOOGLE_CLIENT_SECRET: '',
       COOKIE_SECURE: 'false',
+      // Test-only Razorpay values; the gateway itself is faked (no network).
+      RAZORPAY_KEY_ID: 'rzp_test_e2e',
+      RAZORPAY_KEY_SECRET: 'e2e_key_secret',
+      RAZORPAY_WEBHOOK_SECRET: 'e2e_webhook_secret',
     },
   },
 });

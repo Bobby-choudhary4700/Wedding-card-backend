@@ -9,6 +9,8 @@ import { MailModule } from './modules/mail/mail.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 import { StorageModule } from './modules/storage/storage.module.js';
 import { TemplatesModule } from './modules/templates/templates.module.js';
+import { InvitationsModule } from './modules/invitations/invitations.module.js';
+import { OrdersModule } from './modules/orders/orders.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 @Module({
@@ -31,6 +33,8 @@ import { PrismaModule } from './prisma/prisma.module.js';
     AuthModule,
     StorageModule,
     TemplatesModule,
+    InvitationsModule,
+    OrdersModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

@@ -7,7 +7,34 @@ import {
   MailService,
   type MailMessage,
 } from '../../src/modules/mail/mail.service.js';
+import {
+  PaymentGateway,
+  type CreateGatewayOrder,
+  type GatewayOrder,
+} from '../../src/modules/payments/razorpay.gateway.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
+
+/** Offline stand-in for Razorpay's Orders API. It records what it was asked. */
+@Injectable()
+export class FakePaymentGateway extends PaymentGateway {
+  readonly created: CreateGatewayOrder[] = [];
+  enabled = true;
+
+  get isEnabled(): boolean {
+    return this.enabled;
+  }
+
+  get keyId(): string {
+    return 'rzp_test_e2e';
+  }
+
+  createOrder(input: CreateGatewayOrder): Promise<GatewayOrder> {
+    this.created.push(input);
+    return Promise.resolve({
+      id: `order_e2e${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
+    });
+  }
+}
 
 /** Records emails instead of sending or logging them. */
 @Injectable()
@@ -30,6 +57,7 @@ export interface TestApp {
   app: NestExpressApplication;
   mail: CapturingMailService;
   prisma: PrismaService;
+  gateway: FakePaymentGateway;
 }
 
 /** The real AppModule + configureApp, with mail captured and optional extra controllers. */
@@ -42,9 +70,14 @@ export async function createTestApp(
   })
     .overrideProvider(MailService)
     .useClass(CapturingMailService)
+    .overrideProvider(PaymentGateway)
+    .useClass(FakePaymentGateway)
     .compile();
 
-  const app = moduleRef.createNestApplication<NestExpressApplication>();
+  // rawBody, as in main.ts: webhook signatures need the exact bytes.
+  const app = moduleRef.createNestApplication<NestExpressApplication>({
+    rawBody: true,
+  });
   configureApp(app);
   await app.init();
 
@@ -52,6 +85,7 @@ export async function createTestApp(
     app,
     mail: app.get(MailService) as CapturingMailService,
     prisma: app.get(PrismaService),
+    gateway: app.get(PaymentGateway) as FakePaymentGateway,
   };
 }
 
@@ -62,10 +96,12 @@ export function testEmail(label: string): string {
   return `${label}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@${TEST_EMAIL_DOMAIN}`;
 }
 
+/** Deletes test users and their purchases (orders and invitations block user deletion). */
 export async function deleteTestUsers(prisma: PrismaService): Promise<void> {
-  await prisma.user.deleteMany({
-    where: { email: { endsWith: `@${TEST_EMAIL_DOMAIN}` } },
-  });
+  const users = { email: { endsWith: `@${TEST_EMAIL_DOMAIN}` } };
+  await prisma.invitation.deleteMany({ where: { user: users } });
+  await prisma.order.deleteMany({ where: { user: users } });
+  await prisma.user.deleteMany({ where: users });
 }
 
 /** Parses Set-Cookie headers into { name: { value, attributes } }. */

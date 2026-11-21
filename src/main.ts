@@ -7,7 +7,10 @@ import { configureApp } from './app.setup.js';
 import type { Env } from './config/env.schema.js';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // rawBody: Razorpay webhook signatures are computed over the exact bytes received.
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    rawBody: true,
+  });
   configureApp(app);
 
   const port = app

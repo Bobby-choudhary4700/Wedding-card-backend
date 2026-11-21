@@ -322,10 +322,10 @@ All routes are prefixed `/v1`. 🔓 = public, 🔒 = logged in, 👑 = admin.
 **Orders & payments**
 | Method | Path | |
 |---|---|---|
-| POST | `/orders` | 🔒 |
-| POST | `/orders/verify` | 🔒 |
-| GET | `/orders` | 🔒 (mine) |
-| POST | `/webhooks/razorpay` | 🔓 (signature-verified) |
+| POST | `/orders` | 🔒 `{ templateSlug }` → Checkout.js options. The price comes from the DB, and an unpaid order is reused for 30 min. 503 `PAYMENTS_UNAVAILABLE` without keys |
+| POST | `/orders/verify` | 🔒 `{ razorpayOrderId, razorpayPaymentId, razorpaySignature }` → `{ orderId, status, invitationId }`. Idempotent |
+| GET | `/orders`, `/orders/:id` | 🔒 owner |
+| POST | `/webhooks/razorpay` | 🔓 Raw-body HMAC, deduped by `X-Razorpay-Event-Id`; handles `payment.captured`/`order.paid` (amount-checked) |
 
 **Invitations**
 | Method | Path | |
@@ -469,19 +469,24 @@ Each phase ends with something working that can be demoed. Tick tasks off as the
 > - Site chrome moved into the `app/(site)` route group. Full-screen pages (previews, and `/i/[slug]` in Phase 6) live in `app/(bare)`.
 > - Unknown designs and categories show the not-found page with `noindex`, but an HTTP **200**, not 404. This is expected with Cache Components: the shell is streamed before the lookup finishes. A hard 404 would need a slug check in `proxy.ts`. Revisit if analytics need real 404s.
 > - Back/forward cache is off on all pages, because the header's account button reads cookies (the HTML is `no-store`). Moving that button to the client would enable it. It's low priority.
-> - When the API is down, catalog pages render "couldn't load" states cached for seconds (not minutes), and builds fall back to the local manifests for static params.
+> - When the API is down, catalog pages render "couldn't load" states cached with the short `minutes` profile, and builds fall back to the local manifests for static params. (Fixed in Phase 4: a `seconds` profile made routes dynamic during prerendering and failed builds while the API was down. Verified by building against an unreachable API.)
 
-### Phase 4 — Purchase & Razorpay
-- [ ] Order and WebhookEvent models + migration
-- [ ] `POST /orders`, `POST /orders/verify` (HMAC check, transaction, idempotent), `GET /orders`
-- [ ] `POST /webhooks/razorpay` (raw-body signature check, dedupe by event id)
-- [ ] The paid order creates an Invitation from `defaultData` with a generated slug
-- [ ] Frontend: checkout page, loading Checkout.js, success → redirect to the editor, failure/cancel states
-- [ ] Order confirmation email
-- [ ] Tests: bad signature is rejected, replayed webhook doesn't duplicate, amount is taken from the DB
+### Phase 4 — Purchase & Razorpay ✅ (2026-11-21; a real test-mode payment is waiting on your Razorpay keys)
+- [x] Order, Invitation and WebhookEvent models + migration (`20261121020000_orders`). Invitation moved here from Phase 5, because a paid order has to create one.
+- [x] `POST /orders` (price from the DB, unpaid order reused for 30 min), `POST /orders/verify` (HMAC check, idempotent), `GET /orders`, `GET /orders/:id`
+- [x] Fulfilment in one transaction with a conditional update: exactly one invitation per paid order, even with concurrent verify and webhook calls
+- [x] `POST /webhooks/razorpay` (raw-body signature check, dedupe by event id, amount and currency check)
+- [x] The paid order creates an Invitation from `defaultData` with a slug like `royal-marigold-k3x9p2qa`; `GET /invitations`, `GET /invitations/:id` (owner only)
+- [x] Frontend: checkout page, Checkout.js loaded on demand, success → `/dashboard/invitations/[id]?welcome=1`, failure/cancel/unavailable states, and polling the order if verify can't be reached (the webhook completes it)
+- [x] Dashboard lists invitations; `/dashboard/orders` shows paid orders
+- [x] Order confirmation email
+- [x] Tests: 15 e2e (bad signature, idempotent and concurrent verify, ownership, webhook dedupe, amount mismatch, unknown orders, 503 without keys, DB price) and 6 unit; plus a browser run of the whole flow with only the Razorpay popup stubbed
+- [ ] **Your step:** add Razorpay **test** keys to the backend `.env`, enable auto-capture, register the webhook, then make one test payment (see the backend README)
+
+> **Notes:** Razorpay is called with `fetch` (one endpoint, no SDK). Payments are treated as complete when the checkout signature is valid, so turn on **automatic capture** in the Razorpay dashboard, or authorised payments get refunded. Failed payment attempts are only logged, because the customer can retry on the same order; a FAILED or REFUNDED status arrives with refunds in Phase 8. Login doesn't require a verified email to buy (less friction); receipts go to the account email.
 
 ### Phase 5 — Editor playground
-- [ ] Invitation and Media models + migration
+- [ ] Media model + migration (Invitation already exists, since Phase 4)
 - [ ] `GET/PATCH /invitations/:id` with ownership check and schema validation
 - [ ] Media presign / confirm / delete
 - [ ] Frontend: schema-driven form generator covering every v1 field type

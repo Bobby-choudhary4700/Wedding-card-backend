@@ -103,6 +103,25 @@ Each template's manifest (fields, sample content, name, price) lives next to its
 | `GET /v1/templates/categories` | Every category, with how many templates it has |
 | `GET /v1/templates/:slug` | One template, including its schema and sample data. `404 TEMPLATE_NOT_FOUND` |
 
+## Payments (Razorpay)
+
+Setup, in **test mode** first:
+
+1. Razorpay Dashboard → Account & Settings → **API Keys** → generate test keys. Put them in `.env` as `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
+2. Account & Settings → **Payment capture** → turn on **automatic capture**. We treat a payment as complete when its checkout signature is valid; payments that are only authorised get refunded by Razorpay.
+3. **Webhooks** → add `https://<your api host>/v1/webhooks/razorpay` with the events `payment.captured`, `order.paid` and `payment.failed`, and a secret of your choice. Put that secret in `RAZORPAY_WEBHOOK_SECRET`. Locally, Razorpay can't reach localhost; use a tunnel (for example `cloudflared tunnel --url http://localhost:4000`) or rely on `/orders/verify`, which completes test payments by itself.
+4. Restart the API, buy a design on the site, and pay with one of Razorpay's test cards or UPI IDs (see Razorpay's "test card details" docs).
+
+Without keys, `POST /v1/orders` answers `503 PAYMENTS_UNAVAILABLE` and the site shows a friendly message.
+
+| Method & path | Notes |
+|---|---|
+| `POST /v1/orders` | `{ templateSlug }` → options for Checkout.js. The price comes from the database |
+| `POST /v1/orders/verify` | Checkout's signed response → `{ orderId, status: "PAID", invitationId }`. Safe to repeat |
+| `GET /v1/orders`, `GET /v1/orders/:id` | The signed-in user's orders |
+| `POST /v1/webhooks/razorpay` | Razorpay → us. Signature-checked, deduplicated, amount-checked |
+| `GET /v1/invitations`, `GET /v1/invitations/:id` | The signed-in user's invitations (created on payment) |
+
 ## Auth endpoints
 
 | Method & path | Notes |

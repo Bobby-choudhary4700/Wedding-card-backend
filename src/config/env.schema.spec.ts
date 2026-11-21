@@ -55,8 +55,35 @@ describe('validateEnv', () => {
       ...valid,
       NODE_ENV: 'production',
       SMTP_URL: 'smtps://u:p@smtp.example.com:465',
+      RAZORPAY_KEY_ID: 'rzp_live_abc123',
+      RAZORPAY_KEY_SECRET: 'secret',
+      RAZORPAY_WEBHOOK_SECRET: 'whsec',
     });
     expect(prod.COOKIE_SECURE).toBe(true);
+  });
+
+  it('requires Razorpay keys and webhook secret in production only', () => {
+    expect(() =>
+      validateEnv({
+        ...valid,
+        NODE_ENV: 'production',
+        SMTP_URL: 'smtps://u:p@smtp.example.com:465',
+      }),
+    ).toThrow(/RAZORPAY_KEY_ID: .*required in production/);
+    expect(validateEnv(valid).RAZORPAY_KEY_ID).toBeUndefined();
+  });
+
+  it('validates the Razorpay key format and requires id and secret together', () => {
+    expect(() =>
+      validateEnv({
+        ...valid,
+        RAZORPAY_KEY_ID: 'pk_test_123',
+        RAZORPAY_KEY_SECRET: 's',
+      }),
+    ).toThrow(/RAZORPAY_KEY_ID: must look like rzp_test_/);
+    expect(() =>
+      validateEnv({ ...valid, RAZORPAY_KEY_ID: 'rzp_test_abc' }),
+    ).toThrow(/RAZORPAY_KEY_SECRET: set both/);
   });
 
   it('requires Google id and secret together', () => {

@@ -2,7 +2,11 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import nodemailer, { type Transporter } from 'nodemailer';
 import type { Env } from '../../config/env.schema.js';
-import { passwordResetEmail, verifyEmailEmail } from './mail.templates.js';
+import {
+  orderConfirmationEmail,
+  passwordResetEmail,
+  verifyEmailEmail,
+} from './mail.templates.js';
 
 export interface MailMessage {
   to: string;
@@ -47,6 +51,23 @@ export class MailService implements OnModuleInit {
   sendPasswordReset(to: string, name: string, token: string): Promise<void> {
     const link = `${this.frontendUrl}/reset-password?token=${encodeURIComponent(token)}`;
     return this.send({ to, ...passwordResetEmail(name, link) });
+  }
+
+  sendOrderConfirmation(
+    to: string,
+    name: string,
+    order: {
+      templateName: string;
+      amountInPaise: number;
+      paymentId: string;
+      invitationId: string;
+    },
+  ): Promise<void> {
+    const link = `${this.frontendUrl}/dashboard/invitations/${order.invitationId}`;
+    return this.send({
+      to,
+      ...orderConfirmationEmail(name, { ...order, link }),
+    });
   }
 
   /**

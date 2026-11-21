@@ -138,6 +138,14 @@ Full design: PLAN.md §4.2.
 - `src/proxy.ts` refreshes expired access tokens before pages render and gates `/dashboard/*`. Add new protected sections to its `isProtected` check, and still call `requireUser()` in the page.
 - After sign-in or sign-out, call `router.replace(...)` and then `router.refresh()`, so server components (header, dashboard) re-render.
 
+## Payments in code
+
+- **Never trust client amounts.** `OrdersService.createCheckout` copies `template.priceInPaise` into the order. The body accepts only `templateSlug`.
+- All Razorpay API calls go through the injectable `PaymentGateway` (`src/modules/payments/razorpay.gateway.ts`). e2e tests override it with `FakePaymentGateway` (`test/utils/test-app.ts`), so tests never call Razorpay.
+- Signatures: `isValidPaymentSignature` / `isValidWebhookSignature` (`signatures.ts`). Webhooks are checked against `req.rawBody`, which needs `rawBody: true` in `NestFactory.create` (main.ts) and in the test app.
+- `OrdersService.fulfil` is the **only** place an order becomes PAID. It's a single transaction with a conditional `updateMany`, so it's idempotent and safe under concurrency. Reuse it; never mark orders paid elsewhere.
+- Frontend: Checkout.js is loaded only on click (`@/lib/razorpay`). The checkout UI lives in `components/checkout/checkout-panel.tsx`.
+
 ## Templates must be original
 
 Design templates from scratch. Don't copy layouts, artwork, copy text or assets from missingpieceinvites.com or any other site. Use only properly licensed fonts and images.
