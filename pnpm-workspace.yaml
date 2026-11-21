@@ -1,0 +1,4 @@
+# pnpm 11 blocks dependency install scripts unless they are approved here.
+allowBuilds:
+  '@prisma/engines': true
+  prisma: true

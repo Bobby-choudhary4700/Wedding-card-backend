@@ -1,0 +1,504 @@
+# Online Wedding Invitations — Project Plan
+
+_Last updated: 2026-11-21_
+
+> This file is copied in both repos (`Wedding-Card` and `Wedding-card-backend`). When you update one copy, update the other too.
+
+## 1. Product summary
+
+A website that sells **editable online wedding invitation templates**. Couples pick a template, pay once through Razorpay, fill in their details (names, dates, events, photos, colours) in an editor with a live preview, and publish a hosted invitation page they can share with guests.
+
+**Roles**
+- **User:** browses, buys, edits and publishes invitations, and manages them from a dashboard.
+- **Admin:** manages templates, orders and users. _The admin dashboard is a later phase. Until then, templates are added by seed script._
+
+**Repos**
+- Frontend: `Wedding-Card` (Next.js)
+- Backend: `Wedding-card-backend` (NestJS + PostgreSQL + Cloudflare R2)
+
+---
+
+## 2. Open decisions
+
+These defaults are what the plan is built on. Change any of them before the phase that depends on it.
+
+| # | Decision | Default in this plan | Affects |
+|---|---|---|---|
+| 1 | Pricing model | One-time payment per template, unlimited edits, no expiry | Phase 4 |
+| 2 | Output | Hosted invite page at `/i/<slug>` (no HTML download) | Phase 6 |
+| 3 | Pay before or after editing | **Pay first, then edit** (your original flow). Alternative: edit free and pay to publish | Phase 4–5 |
+| 4 | Who builds templates | Developers write them as React components | Phase 2 |
+| 5 | Currency | INR only | Phase 4 |
+| 6 | Google login | Yes, alongside email/password | Phase 1 |
+| 7 | Email provider | SMTP through Nodemailer (provider can be swapped) | Phase 1 |
+| 8 | Hosting | Frontend on Vercel; backend + Postgres on Railway/Render/VPS (decide in Phase 7) | Phase 7 |
+
+---
+
+## 3. User flow
+
+```
+Landing (/)
+  └─► Browse templates (/templates)
+        └─► Template detail (/templates/[slug])  — live preview with sample data
+              └─► [Buy]
+                    ├─ logged out → /login?next=/dashboard/checkout/[slug]
+                    │                (signup / Google also keep ?next)
+                    └─ logged in  → /dashboard/checkout/[slug]
+                                        └─► Razorpay Checkout popup
+                                              └─► payment verified on the server
+                                                    └─► Invitation created
+                                                          └─► Editor (/dashboard/invitations/[id]/edit)
+                                                                └─► Publish → /i/[slug]
+```
+
+The dashboard (`/dashboard`) lists the user's invitations (drafts and published) and their orders, with a link back to browse.
+
+---
+
+## 4. Architecture
+
+```
+Browser ──► Next.js (Wedding-Card)
+              │  /api/*  rewrite (same-origin, so cookies just work)
+              ▼
+           NestJS (Wedding-card-backend) ──► PostgreSQL (Prisma)
+              │                          ──► Cloudflare R2 (presigned URLs)
+              │                          ──► Razorpay API
+              ◄── Razorpay webhook (/webhooks/razorpay)
+
+Browser ──► R2 (direct upload with presigned PUT; files served from the CDN domain)
+```
+
+### 4.1 Template system (the core idea)
+
+A template has two halves that share a `componentKey`:
+
+| Part | Where it lives | What it is |
+|---|---|---|
+| Component | Frontend `src/templates/<componentKey>/index.tsx` | A React component that renders `data` |
+| Schema + default data | Backend seed → `Template.schema`, `Template.defaultData` | The list of editable fields, with sample content |
+
+A user's invitation stores only `data` (JSON). The **generic editor** reads the schema, builds the form, and shows `<Component data={draft} />` live beside it. The backend validates `data` against the schema on every save.
+
+**Schema format (v1):**
+
+```json
+{
+  "version": 1,
+  "sections": [
+    {
+      "id": "couple",
+      "label": "Couple",
+      "fields": [
+        { "key": "brideName", "type": "text", "label": "Bride's name", "required": true, "maxLength": 60 },
+        { "key": "groomName", "type": "text", "label": "Groom's name", "required": true, "maxLength": 60 },
+        { "key": "coverPhoto", "type": "image", "label": "Cover photo" }
+      ]
+    },
+    {
+      "id": "events",
+      "label": "Events",
+      "fields": [
+        {
+          "key": "events", "type": "list", "label": "Events", "maxItems": 8,
+          "itemFields": [
+            { "key": "name",  "type": "text", "label": "Event name" },
+            { "key": "date",  "type": "date", "label": "Date" },
+            { "key": "time",  "type": "time", "label": "Time" },
+            { "key": "venue", "type": "textarea", "label": "Venue" },
+            { "key": "mapUrl","type": "url",  "label": "Google Maps link" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "theme",
+      "label": "Theme",
+      "fields": [
+        { "key": "primaryColor", "type": "color", "label": "Primary colour" },
+        { "key": "font", "type": "select", "label": "Font", "options": ["Playfair", "Cormorant", "Great Vibes"] }
+      ]
+    }
+  ]
+}
+```
+
+Field types for v1: `text`, `textarea`, `date`, `time`, `url`, `color`, `select`, `image`, `gallery`, `list`, `toggle`.
+
+### 4.2 Auth
+
+- Email/password (argon2) with email verification, forgot password and reset password. Google OAuth is also supported.
+- **Access token:** a JWT that lasts 15 minutes. **Refresh token:** lasts 30 days, rotates on every use, and is stored hashed in `Session`. Both are httpOnly cookies.
+- `JwtAuthGuard` is global, with a `@Public()` decorator to opt out. `RolesGuard` + `@Roles('ADMIN')` protect admin routes.
+- Frontend `proxy.ts` (Next 16's replacement for `middleware.ts`) redirects `/dashboard/*` to `/login?next=…` when there's no session cookie. The real check always happens in the API.
+- Auth routes are rate-limited with `@nestjs/throttler`.
+
+### 4.3 Payments (Razorpay)
+
+1. `POST /orders { templateSlug }`. The server looks up the price, creates a Razorpay order, stores an `Order(status=CREATED)`, and returns `{ orderId, razorpayOrderId, amount, currency, keyId }`.
+2. The frontend opens Razorpay Checkout.js with those values.
+3. On success, the frontend calls `POST /orders/verify { razorpayOrderId, razorpayPaymentId, razorpaySignature }`. The server checks `HMAC_SHA256(order_id|payment_id, key_secret)`, marks the order `PAID`, and creates the `Invitation` filled with `defaultData`. It returns `invitationId`.
+4. `POST /webhooks/razorpay` handles `payment.captured` / `payment.failed` and is verified against the raw body with the webhook secret. It is the backup path if the user closes the tab before step 3.
+5. Steps 3 and 4 are idempotent: a unique constraint on `Invitation.orderId` plus a transaction means a paid order produces one invitation, however many times it is processed.
+
+### 4.4 Media (R2)
+
+- `POST /media/presign { invitationId, mimeType, size }` returns `{ uploadUrl, key }`. The signature covers Content-Type and Content-Length. Only `image/jpeg|png|webp` up to 5 MB are allowed.
+- The browser compresses and resizes the image (to WebP, longest side 2000 px), then PUTs it straight to R2.
+- `POST /media/confirm { key }` records a `Media` row. A later cleanup job deletes uploads that were never confirmed.
+- Key layout: `users/<userId>/invitations/<invitationId>/<uuid>.webp`. Template assets use `templates/<componentKey>/…`.
+- Files are served from a public custom domain on the bucket (`NEXT_PUBLIC_CDN_URL`).
+
+### 4.5 SEO
+
+- `/`, `/templates`, `/templates/category/[category]` and `/templates/[slug]` are prerendered and cached with `"use cache"` + `cacheLife` (Next 16 Cache Components, which replaces ISR), with `generateMetadata`, canonical URLs, and generated OG images.
+- `sitemap.ts` lists all public pages and active templates. `robots.ts` blocks `/dashboard`, `/api` and `/i`.
+- JSON-LD: `Organization` on the landing page, `Product` (name, image, price in INR) on template pages, `BreadcrumbList` on catalog pages.
+- Published invites are `noindex` by default, with an optional per-invitation setting to allow indexing.
+- Performance: `next/image`, `next/font`, and a minimal client JS bundle on public pages.
+
+---
+
+## 5. Data model (Prisma, first version)
+
+```prisma
+enum Role { USER ADMIN }
+enum OrderStatus { CREATED PAID FAILED REFUNDED }
+enum InvitationStatus { DRAFT PUBLISHED }
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  passwordHash  String?
+  name          String?
+  role          Role      @default(USER)
+  emailVerified DateTime?
+  googleId      String?   @unique
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  sessions      Session[]
+  orders        Order[]
+  invitations   Invitation[]
+  media         Media[]
+}
+
+model Session {
+  id               String   @id @default(cuid())
+  userId           String
+  refreshTokenHash String
+  userAgent        String?
+  ip               String?
+  expiresAt        DateTime
+  createdAt        DateTime @default(now())
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+}
+
+model VerificationToken {      // email verification + password reset
+  id        String   @id @default(cuid())
+  userId    String
+  type      String   // "EMAIL_VERIFY" | "PASSWORD_RESET"
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+}
+
+model Template {
+  id             String   @id @default(cuid())
+  slug           String   @unique
+  componentKey   String   @unique
+  name           String
+  description    String
+  category       String   // e.g. "hindu", "christian", "save-the-date", "minimal"
+  tags           String[]
+  priceInPaise   Int
+  thumbnailKey   String
+  previewImages  String[]
+  schema         Json
+  defaultData    Json
+  isActive       Boolean  @default(true)
+  sortOrder      Int      @default(0)
+  seoTitle       String?
+  seoDescription String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  orders         Order[]
+  invitations    Invitation[]
+}
+
+model Order {
+  id                String      @id @default(cuid())
+  userId            String
+  templateId        String
+  amountInPaise     Int
+  currency          String      @default("INR")
+  status            OrderStatus @default(CREATED)
+  razorpayOrderId   String      @unique
+  razorpayPaymentId String?     @unique
+  createdAt         DateTime    @default(now())
+  paidAt            DateTime?
+  user              User        @relation(fields: [userId], references: [id])
+  template          Template    @relation(fields: [templateId], references: [id])
+  invitation        Invitation?
+}
+
+model Invitation {
+  id          String           @id @default(cuid())
+  userId      String
+  templateId  String
+  orderId     String           @unique
+  slug        String           @unique
+  title       String
+  data        Json
+  status      InvitationStatus @default(DRAFT)
+  allowIndex  Boolean          @default(false)
+  publishedAt DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  user        User             @relation(fields: [userId], references: [id])
+  template    Template         @relation(fields: [templateId], references: [id])
+  order       Order            @relation(fields: [orderId], references: [id])
+  media       Media[]
+  @@index([userId])
+}
+
+model Media {
+  id           String      @id @default(cuid())
+  userId       String
+  invitationId String?
+  key          String      @unique
+  mimeType     String
+  sizeBytes    Int
+  confirmedAt  DateTime?
+  createdAt    DateTime    @default(now())
+  user         User        @relation(fields: [userId], references: [id])
+  invitation   Invitation? @relation(fields: [invitationId], references: [id])
+}
+
+model WebhookEvent {           // dedupe Razorpay webhooks
+  id         String   @id      // Razorpay event id
+  type       String
+  receivedAt DateTime @default(now())
+}
+```
+
+_Later: an `Rsvp` table (invitationId, guestName, phone, attending, guestCount, message)._
+
+---
+
+## 6. API (backend)
+
+All routes are prefixed `/v1`. 🔓 = public, 🔒 = logged in, 👑 = admin.
+
+**Auth**
+| Method | Path | |
+|---|---|---|
+| POST | `/auth/register` | 🔓 |
+| POST | `/auth/login` | 🔓 |
+| POST | `/auth/refresh` | 🔓 (refresh cookie) |
+| POST | `/auth/logout` | 🔒 |
+| GET | `/auth/me` | 🔒 |
+| POST | `/auth/verify-email` | 🔓 |
+| POST | `/auth/resend-verification` | 🔒 |
+| POST | `/auth/forgot-password` | 🔓 |
+| POST | `/auth/reset-password` | 🔓 |
+| GET | `/auth/google`, `/auth/google/callback` | 🔓 |
+
+**Templates**
+| Method | Path | |
+|---|---|---|
+| GET | `/templates?category=&q=&sort=&page=` | 🔓 |
+| GET | `/templates/categories` | 🔓 |
+| GET | `/templates/:slug` | 🔓 (includes schema + defaultData) |
+| POST/PATCH/DELETE | `/admin/templates…` | 👑 _(Phase 8)_ |
+
+**Orders & payments**
+| Method | Path | |
+|---|---|---|
+| POST | `/orders` | 🔒 |
+| POST | `/orders/verify` | 🔒 |
+| GET | `/orders` | 🔒 (mine) |
+| POST | `/webhooks/razorpay` | 🔓 (signature-verified) |
+
+**Invitations**
+| Method | Path | |
+|---|---|---|
+| GET | `/invitations` | 🔒 (mine) |
+| GET | `/invitations/:id` | 🔒 owner |
+| PATCH | `/invitations/:id` | 🔒 owner. Saves `data` and `title`; validated against the schema |
+| PATCH | `/invitations/:id/slug` | 🔒 owner. Checks the slug is unique |
+| GET | `/invitations/slug-available?slug=` | 🔒 |
+| POST | `/invitations/:id/publish`, `/unpublish` | 🔒 owner |
+| GET | `/public/invitations/:slug` | 🔓 published only |
+
+**Media**
+| Method | Path | |
+|---|---|---|
+| POST | `/media/presign` | 🔒 owner of invitation |
+| POST | `/media/confirm` | 🔒 |
+| DELETE | `/media/:id` | 🔒 owner |
+
+**Ops:** `GET /health` 🔓
+
+---
+
+## 7. Frontend routes
+
+| Route | Rendering | Notes |
+|---|---|---|
+| `/` | Static | Landing page: hero, featured templates, how it works, FAQ, testimonials |
+| `/templates` | Prerendered + cached | Grid with category filter and search |
+| `/templates/category/[category]` | Prerendered + cached | Category landing pages for SEO |
+| `/templates/[slug]` | Prerendered + cached | Gallery, live preview, price, Buy button |
+| `/templates/[slug]/preview` | Prerendered + cached | Full-screen demo with sample data |
+| `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/verify-email` | Client | All keep the `?next=` redirect |
+| `/dashboard` | Dynamic, noindex | My invitations + orders |
+| `/dashboard/checkout/[slug]` | Dynamic, noindex | Order summary + Razorpay |
+| `/dashboard/invitations/[id]/edit` | Client, noindex | Editor playground |
+| `/dashboard/orders` | Dynamic, noindex | Order history |
+| `/dashboard/account` | Dynamic, noindex | Profile, password |
+| `/i/[slug]` | Dynamic + cache, noindex default | The published invitation |
+
+**Editor playground**
+- **Desktop:** a form panel on the left, built from the schema sections as an accordion, and a live preview on the right with a mobile/desktop toggle. **Mobile:** tabs to switch between Edit and Preview.
+- Autosave 1.5 seconds after the user stops typing (debounced `PATCH`), with a "Saved / Saving…" indicator.
+- Image fields use compress → presign → upload → confirm, with a progress bar.
+- A Publish dialog lets the user pick a slug (with an availability check), then shows a copy-link button and WhatsApp share.
+
+---
+
+## 8. Environment variables
+
+**Backend `.env`**
+```
+NODE_ENV=development
+PORT=4000
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/wedding
+FRONTEND_URL=http://localhost:3000
+JWT_ACCESS_SECRET=
+JWT_REFRESH_SECRET=
+JWT_ACCESS_TTL=15m
+JWT_REFRESH_TTL=30d
+RAZORPAY_KEY_ID=
+RAZORPAY_KEY_SECRET=
+RAZORPAY_WEBHOOK_SECRET=
+R2_ACCOUNT_ID=
+R2_ACCESS_KEY_ID=
+R2_SECRET_ACCESS_KEY=
+R2_BUCKET=
+R2_PUBLIC_URL=
+SMTP_HOST=
+SMTP_PORT=
+SMTP_USER=
+SMTP_PASS=
+MAIL_FROM=
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GOOGLE_CALLBACK_URL=http://localhost:3000/api/v1/auth/google/callback
+```
+
+**Frontend `.env.local`**
+```
+NEXT_PUBLIC_SITE_URL=http://localhost:3000
+API_URL=http://localhost:4000      # used by the /api rewrite and server components
+NEXT_PUBLIC_CDN_URL=
+```
+
+---
+
+## 9. Build phases
+
+Each phase ends with something working that can be demoed. Tick tasks off as they're done.
+
+### Phase 0 — Project setup ✅ (2026-11-21; DB checks still need your local `DATABASE_URL`, see note)
+- [x] Backend: scaffold NestJS 12 (pnpm, strict TS, oxlint + Prettier, Vitest), `ConfigModule` with Zod env validation, global Zod validation pipe, error-format filter, `/v1` versioning, `/health` (checks the DB)
+- [x] Backend: `docker-compose.yml` (Postgres 18), Prisma 7 setup (`prisma.config.ts`, driver adapter), `PrismaService`
+- [x] Backend: `.env.example`, README with setup steps
+- [x] Frontend: scaffold Next.js 16 (App Router, TS, Tailwind 4, shadcn/ui), `/api/*` rewrite to `API_URL`, base layout (header, footer, skip link), fonts, wedding colour tokens, env validation
+- [x] Frontend: `.env.example`, README
+- [x] Fill in the **Commands** section of CLAUDE.md
+- [ ] Run `pnpm test:e2e` in the backend once `DATABASE_URL` in `.env` points at your local Postgres (the 2 health tests need a database)
+
+> **Note:** the first Prisma migration ships with the `User` model in Phase 1. A migration with no models would be empty.
+
+### Phase 1 — Authentication & roles
+- [ ] User, Session and VerificationToken models + migration
+- [ ] Register / login / logout / refresh with httpOnly cookies and refresh rotation
+- [ ] Global JWT guard + `@Public()`, `RolesGuard` + `@Roles()`, `@CurrentUser()`
+- [ ] Email verification + forgot/reset password (Mail module, SMTP)
+- [ ] Google OAuth
+- [ ] Throttling on auth routes
+- [ ] Seed one admin user from env
+- [ ] Frontend: login, signup, forgot/reset and verify pages; `?next=` handling with safe-redirect check; `proxy.ts` protecting `/dashboard`; session hook (`useMe`)
+- [ ] e2e tests: register → login → me → refresh → logout
+
+### Phase 2 — Template system
+- [ ] Template model + migration
+- [ ] Schema format v1: Zod definition for the schema itself, plus a `schemaToZod()` that builds the validator for invitation data
+- [ ] `GET /templates`, `/templates/categories`, `/templates/:slug`
+- [ ] R2 service (S3 client, presign PUT, public URL helper)
+- [ ] Seed script: reads `prisma/seed/templates/*.json`, uploads thumbnails to R2, and upserts templates
+- [ ] Frontend: template registry + **2–3 original starter templates** built as components (mobile-first, with animations)
+- [ ] Frontend: `<TemplateRenderer componentKey data />` with a fallback for unknown keys
+
+### Phase 3 — Public site & SEO
+- [ ] Landing page
+- [ ] `/templates` grid with filters/search; category pages
+- [ ] Template detail page with gallery, live preview and a Buy button (redirects to login when logged out)
+- [ ] Full-screen preview page
+- [ ] `generateMetadata`, OG images, `sitemap.ts`, `robots.ts`, JSON-LD
+- [ ] Lighthouse check on public pages (target 90+ for SEO and performance)
+
+### Phase 4 — Purchase & Razorpay
+- [ ] Order and WebhookEvent models + migration
+- [ ] `POST /orders`, `POST /orders/verify` (HMAC check, transaction, idempotent), `GET /orders`
+- [ ] `POST /webhooks/razorpay` (raw-body signature check, dedupe by event id)
+- [ ] The paid order creates an Invitation from `defaultData` with a generated slug
+- [ ] Frontend: checkout page, loading Checkout.js, success → redirect to the editor, failure/cancel states
+- [ ] Order confirmation email
+- [ ] Tests: bad signature is rejected, replayed webhook doesn't duplicate, amount is taken from the DB
+
+### Phase 5 — Editor playground
+- [ ] Invitation and Media models + migration
+- [ ] `GET/PATCH /invitations/:id` with ownership check and schema validation
+- [ ] Media presign / confirm / delete
+- [ ] Frontend: schema-driven form generator covering every v1 field type
+- [ ] Live preview with mobile/desktop toggle; mobile Edit/Preview tabs
+- [ ] Debounced autosave + saved indicator; warning about unsaved changes when leaving
+- [ ] Image upload: client compression → presign → PUT → confirm, with progress
+- [ ] Dashboard home listing the user's invitations
+
+### Phase 6 — Publish & share
+- [ ] Slug availability check + update; publish/unpublish endpoints
+- [ ] `GET /public/invitations/:slug` (published only)
+- [ ] Frontend `/i/[slug]` page with per-invite OG image and title ("Priya & Rahul are getting married")
+- [ ] Publish dialog with copy link and WhatsApp share
+- [ ] _Optional:_ RSVP form + a list of RSVPs in the dashboard
+
+### Phase 7 — Hardening & launch
+- [ ] Error and 404 pages, loading states, toasts
+- [ ] Structured logging, request IDs; Helmet; CORS locked to the frontend
+- [ ] Cron job to clean up unconfirmed media
+- [ ] Backup plan for Postgres
+- [ ] Deployment: choose hosts, set production env vars, switch Razorpay to live keys, register the webhook URL, add the R2 custom domain
+- [ ] Legal pages: Terms, Privacy, Refund policy (Razorpay requires these)
+
+### Phase 8 — Admin dashboard (later)
+- [ ] Admin template CRUD (upload thumbnails, edit schema/defaultData, activate/deactivate, set price)
+- [ ] Orders list + refunds, users list, revenue summary
+
+---
+
+## 10. Testing strategy
+
+- **Backend:** unit tests for the auth service, payment signature checks and `schemaToZod`. e2e tests (Vitest + Supertest against a test database) for auth, the full order → verify → invitation path, and invitation ownership.
+- **Frontend:** component tests for the form generator. Playwright test for the main path: browse → buy → (Razorpay test mode) → edit → publish.
+- Use Razorpay **test mode** keys everywhere until launch.
+
+## 11. Risks & notes
+
+- **Template quality drives sales.** Budget real design time for each template, and keep them all original.
+- **Schema changes after launch:** if a template's schema changes, existing invitations still hold old data. Keep `schema.version` and write small migration functions, or only make additive changes.
+- **Image-heavy invites:** compress every image on the client, serve from the CDN, and lazy-load galleries.
+- **Razorpay account activation** needs live website and legal pages. Start that process early in Phase 7.

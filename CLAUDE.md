@@ -1,0 +1,117 @@
+# CLAUDE.md
+
+> **This repo: Wedding-card-backend — the NestJS API.** Its sibling is `../Wedding-Card`.
+
+Guidance for Claude Code in this project. The full product and build plan is in [PLAN.md](PLAN.md). Read it before starting a new phase, and tick off tasks there when you finish them.
+
+**CLAUDE.md and PLAN.md are copied in both repos.** When you change one, make the same change in the sibling repo, except for the repo line above and the Commands section.
+
+## What we are building
+
+A marketplace for **online wedding invitation templates** (similar in concept to missingpieceinvites.com, but with our own original designs). Users browse templates, buy one through **Razorpay**, customise it in an **editor playground**, and publish it as a hosted invite page at `/i/<slug>`.
+
+There are two roles: `USER` and `ADMIN`. The admin dashboard comes later. Until then, templates are added through a seed script.
+
+## Workspace layout
+
+```
+Online Wedding/            (plain folder, not a git repo)
+├── Wedding-Card/          Frontend repo  → github.com/Bobby-choudhary4700/Wedding-Card
+└── Wedding-card-backend/  Backend repo   → github.com/Bobby-choudhary4700/Wedding-card-backend
+```
+
+These are **two independent git repos**, each versioned on its own. Run git commands inside the repo you changed, and commit each repo separately. Do not create a monorepo or a shared package unless the user asks.
+
+## Stack
+
+| | Frontend (`Wedding-Card`) | Backend (`Wedding-card-backend`) |
+|---|---|---|
+| Framework | Next.js **16** (App Router, Turbopack, `cacheComponents`) | NestJS **12** (ESM) |
+| UI | Tailwind CSS **4** + shadcn/ui (`base-nova` style, built on **Base UI**) | — |
+| Forms / validation | React Hook Form + Zod 4 | **Zod 4** via Nest's `StandardSchemaValidationPipe` (no class-validator) |
+| Data | TanStack Query (client), `fetch` in server components | Prisma **7.10.1** ORM + PostgreSQL |
+| Storage | uploads straight to R2 via presigned URL | Cloudflare R2 (S3 API, `@aws-sdk/client-s3`) |
+| Payments | Razorpay Checkout.js | Razorpay Node SDK + webhooks |
+| Tests | (Playwright later) | Vitest + Supertest |
+
+- Package manager: **pnpm 11** in both repos. Node ≥ 20.19.
+- Postgres: either a local install, or `docker compose up -d` in the backend repo.
+
+## These versions are newer than your training data
+
+Check the installed package's docs and types before writing code from memory.
+
+- **NestJS 12 is ESM-only.** Relative imports end in `.js` (`./app.module.js`). Use `import.meta.dirname` instead of `__dirname`. Tests use Vitest (`vi.fn()`, not `jest.fn()`). Docs: https://docs.nestjs.com/llms.txt. Nest 12 has first-party packages (`@nestjs/throttler`, `@nestjs/webhooks`, `@nestjs/mail`, `@nestjs/storage`, and more). Check them before adding a third-party library.
+- **Next.js 16:** read `node_modules/next/dist/docs/` (see the frontend's `AGENTS.md`). `middleware.ts` is now **`proxy.ts`**. With `cacheComponents` on, cache with `"use cache"` + `cacheLife()` / `cacheTag()` instead of `export const revalidate`.
+- **Prisma 7 is pinned at 7.10.1.** npm's `latest` tag points to an 8.0 release candidate, so don't upgrade casually. The generator is `prisma-client`, and it outputs to `src/generated/prisma` (git-ignored, rebuilt on install). Import from `../generated/prisma/client.js`. The DB URL lives in `prisma.config.ts`, not in `schema.prisma`. The client needs the `@prisma/adapter-pg` driver adapter.
+- **pnpm 11** blocks dependency build scripts. Approve them under `allowBuilds:` in `pnpm-workspace.yaml`.
+- **Tailwind 4** is configured in CSS (`src/app/globals.css`). There is no `tailwind.config.js`.
+- **shadcn `base-nova`** components wrap **Base UI**, not Radix. Use the `render` prop where Radix used `asChild`. For a link styled as a button, use `<Link className={buttonVariants()}>`. `cn` comes from shadcn's `cn` package, re-exported by `@/lib/utils`.
+
+## Commands
+
+Run from `Wedding-card-backend/`:
+
+| Task | Command |
+|---|---|
+| Install (also generates the Prisma client) | `pnpm install` |
+| Dev server with watch (http://localhost:4000/v1) | `pnpm start:dev` |
+| Build / run the build | `pnpm build` / `pnpm start:prod` |
+| Unit tests (`src/**/*.spec.ts`) | `pnpm test` |
+| e2e tests (`test/**/*.e2e-spec.ts`, **needs the database**) | `pnpm test:e2e` |
+| Type check / lint / format | `pnpm typecheck` / `pnpm lint` / `pnpm format` |
+| New migration from schema changes | `pnpm db:migrate --name <change>` |
+| Apply migrations (CI / prod) | `pnpm db:deploy` |
+| Regenerate the Prisma client | `pnpm db:generate` |
+| Local Postgres via Docker (optional) | `docker compose up -d` |
+
+Before you present backend work, run `pnpm typecheck && pnpm lint && pnpm test`, plus `pnpm test:e2e` when the database is available.
+
+## Core architecture rules
+
+1. **A template is a React component plus a JSON field schema.** It is never raw HTML that users edit.
+   - The component lives in the frontend under `src/templates/<componentKey>/`, and is registered in `src/templates/registry.ts`.
+   - The schema and sample data live in the backend seed (`prisma/seed/templates/<componentKey>.json`) and are stored in the `Template` table.
+   - The `componentKey` connects them. It must match exactly in both repos.
+2. **A user's content is JSON** (`Invitation.data`). The backend validates it against the template schema on every save. Rendering is always `<Component data={invitation.data} />`.
+3. **The editor is generic.** It builds its form from the schema. Never write a template-specific editor.
+4. **The frontend talks to the API through a Next.js rewrite** (`/api/*` → `API_URL`). This keeps auth cookies same-origin and avoids CORS. Don't call the backend's origin directly from the browser.
+
+## Security rules (non-negotiable)
+
+- **Payment amounts come from the database on the server.** Never trust a price, amount or template ID total sent by the client.
+- An order becomes `PAID` only after verifying the Razorpay HMAC signature (in `/orders/verify` or the webhook). Verify webhooks against the **raw** request body. Payment handling must be idempotent, so one order produces exactly one invitation.
+- Auth uses httpOnly, Secure, SameSite=Lax cookies. Never put tokens in `localStorage`. Store refresh tokens hashed and rotate them on every use.
+- Hash passwords with argon2. Rate-limit auth endpoints.
+- Every invitation and media endpoint must check ownership (`userId`), not just that the user is logged in. Admin routes use `@Roles('ADMIN')` + `RolesGuard`.
+- The `?next=` redirect after login must be a relative path that starts with `/`. Reject anything else to prevent open redirects.
+- Presigned R2 uploads must sign Content-Type and Content-Length, and only allow image types up to the size limit.
+- Never commit `.env` files. Keep a `.env.example` up to date in each repo.
+
+## Conventions
+
+**Backend**
+- One feature module per domain under `src/modules/<name>/`: `health`, `auth`, `users`, `templates`, `orders`, `payments`, `invitations`, `media`, `mail`. Cross-cutting code goes in `src/common/`, config in `src/config/`, and Prisma in `src/prisma/`.
+- Controllers stay thin and services hold the logic. Inject the global `PrismaService`; don't create new Prisma clients.
+- Validate every input with a Zod schema on the parameter: `@Body({ schema: createXSchema })`, `@Query({ schema })`, `@Param('id', { schema })`. The global pipe (in `src/app.setup.ts`) turns failures into `VALIDATION_ERROR`. `z.object` strips unknown keys; use `z.strictObject` to reject them instead. Put schemas next to the module in `<name>.schemas.ts`, and export the inferred types.
+- **Error format** (`src/common/filters/all-exceptions.filter.ts`): `{ "error": { "code", "message", "details"? } }`. Throw Nest HTTP exceptions; set a specific code with `new ConflictException({ code: 'SLUG_TAKEN', message })`. Unknown errors become a generic 500 and are only logged.
+- Add any new env var to `src/config/env.schema.ts` **and** `.env.example`. Read config with `ConfigService<Env, true>` and `.get('X', { infer: true })`; never read `process.env` directly.
+- Routes are URI-versioned (`/v1/...`, default version 1). `src/app.setup.ts` holds the global HTTP setup and is shared with the e2e tests. Add new global setup there, not in `main.ts`.
+- Store money as integer **paise** (`priceInPaise`). Never use floats.
+- Schema changes go through `pnpm db:migrate` (versioned migrations). Never edit the database by hand.
+
+**Frontend**
+- Server components by default. Add `"use client"` only for interactive parts (editor, checkout, forms).
+- Read env through `@/lib/env/public` (`NEXT_PUBLIC_*`) or `@/lib/env/server` (`server-only`). Brand name and site settings live in `@/config/site`.
+- Design tokens are in `src/app/globals.css` (ivory, rose and gold palette; `font-heading` is Cormorant Garamond, `font-sans` is Geist). Use the semantic classes (`bg-primary`, `text-muted-foreground`, `text-gold`); never hard-code hex colours in components. Template components are the exception, since each has its own look.
+- Public pages (`/`, `/templates`, `/templates/[slug]`) are prerendered and cached (`"use cache"`), and export `generateMetadata`.
+- `/dashboard/*` and `/login`-style pages are `noindex`. Published invites (`/i/[slug]`) are `noindex` by default.
+- Template components must render correctly from their `defaultData` alone, because the catalog preview uses it.
+
+**Both**
+- TypeScript `strict` mode and Prettier. Lint with ESLint in the frontend and oxlint in the backend.
+- Keep changes scoped to the current phase in PLAN.md. If a change affects the API contract, update both repos and the API section of PLAN.md.
+
+## Templates must be original
+
+Design templates from scratch. Don't copy layouts, artwork, copy text or assets from missingpieceinvites.com or any other site. Use only properly licensed fonts and images.

@@ -1,0 +1,13 @@
+// Data model for the wedding invitation marketplace.
+// See PLAN.md section 5 for the planned models; they are added phase by phase.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}

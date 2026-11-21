@@ -1,0 +1,23 @@
+# Local PostgreSQL for development. Usage: `docker compose up -d`
+# (Optional — a locally installed PostgreSQL works just as well; see README.)
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: wedding-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: wedding
+    ports:
+      - '5432:5432'
+    volumes:
+      - wedding-pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d wedding']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  wedding-pgdata:
