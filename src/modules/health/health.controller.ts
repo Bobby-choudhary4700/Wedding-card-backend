@@ -4,8 +4,12 @@ import {
   ServiceUnavailableException,
   VERSION_NEUTRAL,
 } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { Public } from '../auth/decorators/auth.decorators.js';
 
+@Public()
+@SkipThrottle()
 @Controller({ path: 'health', version: ['1', VERSION_NEUTRAL] })
 export class HealthController {
   constructor(private readonly prisma: PrismaService) {}

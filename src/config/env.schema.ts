@@ -1,5 +1,11 @@
 import { z } from 'zod';
 
+/** Treats a blank value (`FOO=`) as unset, so the default or "optional" applies. */
+const blankToUndefined = (value: unknown) =>
+  typeof value === 'string' && value.trim() === '' ? undefined : value;
+
+const optionalString = z.preprocess(blankToUndefined, z.string().optional());
+
 /**
  * Every environment variable the API reads. The app refuses to boot if any
  * of them is missing or malformed, so misconfiguration fails at startup
@@ -7,16 +13,69 @@ import { z } from 'zod';
  *
  * Later phases add their variables here (see PLAN.md §8).
  */
-export const envSchema = z.object({
-  NODE_ENV: z
-    .enum(['development', 'test', 'production'])
-    .default('development'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-  FRONTEND_URL: z.url(),
-  DATABASE_URL: z
-    .string()
-    .regex(/^postgres(ql)?:\/\//, 'must be a postgresql:// connection string'),
-});
+export const envSchema = z
+  .object({
+    NODE_ENV: z
+      .enum(['development', 'test', 'production'])
+      .default('development'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+    FRONTEND_URL: z.url(),
+    /**
+     * Express "trust proxy" setting, so `req.ip` is the real client IP behind
+     * the Next.js rewrite or a load balancer (rate limiting keys on it).
+     * "loopback" fits local dev, where Next and Nest run on the same machine.
+     */
+    TRUST_PROXY: z.string().default('loopback'),
+
+    DATABASE_URL: z
+      .string()
+      .regex(
+        /^postgres(ql)?:\/\//,
+        'must be a postgresql:// connection string',
+      ),
+
+    // ── Auth ──────────────────────────────────────────
+    JWT_ACCESS_SECRET: z
+      .string()
+      .min(32, 'must be at least 32 characters (use a long random string)'),
+    /** Access-token lifetime in seconds (default 15 minutes). */
+    JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+    /** Session / refresh-token lifetime in days (default 30). */
+    REFRESH_TTL_DAYS: z.coerce.number().int().positive().default(30),
+    /** Defaults to true in production. Browsers accept Secure cookies on http://localhost too. */
+    COOKIE_SECURE: z.preprocess(blankToUndefined, z.stringbool().optional()),
+
+    // ── Mail ──────────────────────────────────────────
+    /** e.g. smtps://user:pass@smtp.example.com:465. Leave empty to print emails to the log instead. */
+    SMTP_URL: optionalString,
+    MAIL_FROM: z.string().default('Wedding Card <no-reply@localhost>'),
+
+    // ── Google sign-in (optional; the button is disabled when unset) ──
+    GOOGLE_CLIENT_ID: optionalString,
+    GOOGLE_CLIENT_SECRET: optionalString,
+  })
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV === 'production' && !env.SMTP_URL) {
+      // Without SMTP, emails (with their secret links) would only be logged.
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SMTP_URL'],
+        message: 'is required in production',
+      });
+    }
+    if (Boolean(env.GOOGLE_CLIENT_ID) !== Boolean(env.GOOGLE_CLIENT_SECRET)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['GOOGLE_CLIENT_SECRET'],
+        message:
+          'set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither',
+      });
+    }
+  })
+  .transform((env) => ({
+    ...env,
+    COOKIE_SECURE: env.COOKIE_SECURE ?? env.NODE_ENV === 'production',
+  }));
 
 export type Env = z.infer<typeof envSchema>;
 

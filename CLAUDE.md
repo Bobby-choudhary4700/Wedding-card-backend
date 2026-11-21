@@ -58,11 +58,12 @@ Run from `Wedding-card-backend/`:
 | Dev server with watch (http://localhost:4000/v1) | `pnpm start:dev` |
 | Build / run the build | `pnpm build` / `pnpm start:prod` |
 | Unit tests (`src/**/*.spec.ts`) | `pnpm test` |
-| e2e tests (`test/**/*.e2e-spec.ts`, **needs the database**) | `pnpm test:e2e` |
+| e2e tests (`test/**/*.e2e-spec.ts`, **needs the database**; applies migrations first) | `pnpm test:e2e` |
 | Type check / lint / format | `pnpm typecheck` / `pnpm lint` / `pnpm format` |
 | New migration from schema changes | `pnpm db:migrate --name <change>` |
 | Apply migrations (CI / prod) | `pnpm db:deploy` |
 | Regenerate the Prisma client | `pnpm db:generate` |
+| Create/refresh the admin user (ADMIN_EMAIL/ADMIN_PASSWORD) | `pnpm db:seed` |
 | Local Postgres via Docker (optional) | `docker compose up -d` |
 
 Before you present backend work, run `pnpm typecheck && pnpm lint && pnpm test`, plus `pnpm test:e2e` when the database is available.
@@ -111,6 +112,24 @@ Before you present backend work, run `pnpm typecheck && pnpm lint && pnpm test`,
 **Both**
 - TypeScript `strict` mode and Prettier. Lint with ESLint in the frontend and oxlint in the backend.
 - Keep changes scoped to the current phase in PLAN.md. If a change affects the API contract, update both repos and the API section of PLAN.md.
+
+## Auth in code
+
+Full design: PLAN.md §4.2.
+
+**Backend**
+- Every route requires sign-in by default (global `JwtAuthGuard`). Mark public routes with `@Public()`, restrict roles with `@Roles('ADMIN')`, and read the caller with `@CurrentUser() user: AuthUser` (`{ id, role, sessionId }`). All of these come from `src/modules/auth/decorators/auth.decorators.ts`.
+- Return users only through `toPublicUser()` (`src/modules/users/users.service.ts`), never a raw Prisma `User`.
+- Send email through `MailService`. Without `SMTP_URL` it prints messages (and their links) to the log.
+- Sensitive endpoints get `@Throttle({ default: AUTH_ROUTE_LIMIT })`.
+- Redirect targets from users go through `safeNextPath()` (`src/common/safe-next-path.ts`). The frontend has an identical copy; keep them in sync.
+- In e2e tests, use `createTestApp()` from `test/utils/test-app.ts`. It captures emails (`t.mail.lastTokenFor(email)`), and every test user's email ends in `@e2e.test`, so cleanup only deletes test users.
+
+**Frontend**
+- Server: `getCurrentUser()` returns the user or null, and `requireUser(path)` returns the user or redirects to /login (`@/lib/auth/session`). Both read cookies, so render them inside `<Suspense>`.
+- Browser: use `apiFetch()` (`@/lib/api/client`) for every API call. It throws `ApiError` (with `.code` and `.fieldIssues`), and refreshes once and retries when it gets a 401.
+- `src/proxy.ts` refreshes expired access tokens before pages render and gates `/dashboard/*`. Add new protected sections to its `isProtected` check, and still call `requireUser()` in the page.
+- After sign-in or sign-out, call `router.replace(...)` and then `router.refresh()`, so server components (header, dashboard) re-render.
 
 ## Templates must be original
 

@@ -1,0 +1,54 @@
+/** Minimal, inline-styled email bodies. Every one has a plain-text version. */
+
+const BRAND = 'Wedding Card';
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function layout(heading: string, bodyHtml: string): string {
+  return `<!doctype html>
+<html><body style="margin:0;padding:24px;background:#fbf8f3;font-family:Georgia,serif;color:#3a2a2a">
+  <table role="presentation" width="100%" style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #eadfd2;border-radius:12px">
+    <tr><td style="padding:32px">
+      <p style="margin:0 0 8px;font-size:14px;letter-spacing:2px;text-transform:uppercase;color:#9a7b3f">${BRAND}</p>
+      <h1 style="margin:0 0 16px;font-size:26px;color:#7a2333">${heading}</h1>
+      ${bodyHtml}
+    </td></tr>
+  </table>
+</body></html>`;
+}
+
+function button(link: string, label: string): string {
+  return `<p style="margin:24px 0"><a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 20px;background:#7a2333;color:#fff;text-decoration:none;border-radius:8px;font-family:Arial,sans-serif">${label}</a></p>
+<p style="font-size:13px;color:#7a6a6a;font-family:Arial,sans-serif">Or paste this link into your browser:<br>${escapeHtml(link)}</p>`;
+}
+
+export function verifyEmailEmail(name: string, link: string) {
+  const safeName = escapeHtml(name);
+  return {
+    subject: `Confirm your email for ${BRAND}`,
+    html: layout(
+      'Confirm your email',
+      `<p style="font-family:Arial,sans-serif;line-height:1.5">Hi ${safeName}, please confirm your email address to finish setting up your account. The link is valid for 24 hours.</p>${button(link, 'Confirm email')}`,
+    ),
+    text: `Hi ${name},\n\nConfirm your email address (valid for 24 hours):\n${link}\n\nIf you didn't create an account, you can ignore this email.`,
+  };
+}
+
+export function passwordResetEmail(name: string, link: string) {
+  const safeName = escapeHtml(name);
+  return {
+    subject: `Reset your ${BRAND} password`,
+    html: layout(
+      'Reset your password',
+      `<p style="font-family:Arial,sans-serif;line-height:1.5">Hi ${safeName}, we received a request to reset your password. The link is valid for 1 hour. If you didn't ask for this, you can ignore this email.</p>${button(link, 'Choose a new password')}`,
+    ),
+    text: `Hi ${name},\n\nReset your password (valid for 1 hour):\n${link}\n\nIf you didn't request this, you can ignore this email.`,
+  };
+}

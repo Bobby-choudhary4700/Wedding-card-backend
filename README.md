@@ -25,6 +25,22 @@ psql -U postgres -c "CREATE DATABASE wedding;"
 
 Then point `DATABASE_URL` at it, for example `postgresql://postgres:YOUR_PASSWORD@localhost:5432/wedding`.
 
+Finish the `.env` and prepare the database:
+
+```bash
+# 1. Generate a JWT secret and paste it into JWT_ACCESS_SECRET in .env
+node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+
+# 2. Create the tables
+pnpm db:deploy
+
+# 3. Optional: set ADMIN_EMAIL and ADMIN_PASSWORD (≥ 12 chars) in .env, then
+pnpm db:seed
+```
+
+Email works without any setup: with `SMTP_URL` empty, verification and password-reset emails (including their links) are printed in the API's terminal.
+Google sign-in turns on when you set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The authorised redirect URI is `http://localhost:3000/api/v1/auth/google/callback`.
+
 ## Run
 
 ```bash
@@ -47,6 +63,7 @@ The app refuses to start if a required environment variable is missing or invali
 | `pnpm db:migrate --name <change>` | Create and apply a migration from `prisma/schema.prisma` |
 | `pnpm db:deploy` | Apply pending migrations (CI/production) |
 | `pnpm db:generate` / `pnpm db:studio` | Regenerate the Prisma client / open Prisma Studio |
+| `pnpm db:seed` | Create or refresh the admin user from `ADMIN_EMAIL` / `ADMIN_PASSWORD` |
 
 ## Project layout
 
@@ -72,3 +89,19 @@ test/                     e2e tests
 - Every route is under `/v1`. `GET /health` also works without a version, for load balancers.
 - Errors always look like `{ "error": { "code": "NOT_FOUND", "message": "…", "details"?: … } }`.
 - Request bodies are validated with Zod. Invalid input returns `400` with `code: "VALIDATION_ERROR"` and a `details` list of `{ path, message }`.
+- Every route requires sign-in unless it's marked `@Public()`. The session lives in two httpOnly cookies: `access_token` (15-minute JWT) and `refresh_token` (30-day opaque token that rotates on each refresh).
+
+## Auth endpoints
+
+| Method & path | Notes |
+|---|---|
+| `POST /v1/auth/register` | `{ name, email, password }` → `201 { user }` and session cookies. `409 EMAIL_TAKEN` |
+| `POST /v1/auth/login` | `{ email, password }` → `{ user }` and cookies. `401 INVALID_CREDENTIALS` |
+| `POST /v1/auth/refresh` | Uses the refresh cookie. Rotates it and returns `{ user }`. `401 INVALID_REFRESH_TOKEN` |
+| `POST /v1/auth/logout` | Revokes this device's session and clears cookies (`204`) |
+| `GET /v1/auth/me` | `{ user }`. `401 UNAUTHENTICATED` / `TOKEN_EXPIRED` |
+| `POST /v1/auth/verify-email` | `{ token }` from the emailed link |
+| `POST /v1/auth/resend-verification` | Signed in. `204` |
+| `POST /v1/auth/forgot-password` | `{ email }` → always `204` |
+| `POST /v1/auth/reset-password` | `{ token, password }` → `204`. Signs out every device |
+| `GET /v1/auth/google?next=/path` | Redirects to Google, then back to `/api/v1/auth/google/callback` |

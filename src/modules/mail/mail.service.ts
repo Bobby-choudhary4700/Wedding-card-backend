@@ -1,0 +1,72 @@
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import nodemailer, { type Transporter } from 'nodemailer';
+import type { Env } from '../../config/env.schema.js';
+import { passwordResetEmail, verifyEmailEmail } from './mail.templates.js';
+
+export interface MailMessage {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+}
+
+/**
+ * Sends transactional email over SMTP (`SMTP_URL`). When SMTP isn't
+ * configured, which is the normal case in local development, messages are
+ * written to the log instead, so the links can be copied from the terminal.
+ */
+@Injectable()
+export class MailService implements OnModuleInit {
+  private readonly logger = new Logger(MailService.name);
+  private transporter: Transporter | null = null;
+  private readonly frontendUrl: string;
+  private readonly from: string;
+
+  constructor(private readonly config: ConfigService<Env, true>) {
+    this.frontendUrl = config.get('FRONTEND_URL', { infer: true });
+    this.from = config.get('MAIL_FROM', { infer: true });
+  }
+
+  onModuleInit(): void {
+    const smtpUrl = this.config.get('SMTP_URL', { infer: true });
+    if (smtpUrl) {
+      this.transporter = nodemailer.createTransport(smtpUrl);
+    } else {
+      this.logger.warn(
+        'SMTP_URL is not set: emails will be printed to the log, not sent.',
+      );
+    }
+  }
+
+  sendVerifyEmail(to: string, name: string, token: string): Promise<void> {
+    const link = `${this.frontendUrl}/verify-email?token=${encodeURIComponent(token)}`;
+    return this.send({ to, ...verifyEmailEmail(name, link) });
+  }
+
+  sendPasswordReset(to: string, name: string, token: string): Promise<void> {
+    const link = `${this.frontendUrl}/reset-password?token=${encodeURIComponent(token)}`;
+    return this.send({ to, ...passwordResetEmail(name, link) });
+  }
+
+  /**
+   * Never throws. A mail outage must not fail sign-up or password-reset
+   * requests, so failures are logged instead.
+   */
+  protected async send(message: MailMessage): Promise<void> {
+    if (!this.transporter) {
+      this.logger.log(
+        `\n✉  To: ${message.to}\n   Subject: ${message.subject}\n${message.text}\n`,
+      );
+      return;
+    }
+    try {
+      await this.transporter.sendMail({ from: this.from, ...message });
+    } catch (error) {
+      this.logger.error(
+        `Failed to send "${message.subject}" to ${message.to}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
+  }
+}

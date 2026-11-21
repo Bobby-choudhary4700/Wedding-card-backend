@@ -6,5 +6,20 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.e2e-spec.ts'],
+    globalSetup: ['./test/global-setup.ts'],
+    // The suites share one database, so run them one at a time.
+    fileParallelism: false,
+    testTimeout: 20_000,
+    hookTimeout: 30_000,
+    // Values for the test run only. DATABASE_URL and the rest come from .env.
+    // process.env wins over .env in @nestjs/config, so these take effect.
+    env: {
+      NODE_ENV: 'test',
+      JWT_ACCESS_SECRET: 'e2e-only-secret-not-used-anywhere-else-0123456789',
+      SMTP_URL: '',
+      GOOGLE_CLIENT_ID: '',
+      GOOGLE_CLIENT_SECRET: '',
+      COOKIE_SECURE: 'false',
+    },
   },
 });

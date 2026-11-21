@@ -128,11 +128,15 @@ Field types for v1: `text`, `textarea`, `date`, `time`, `url`, `color`, `select`
 
 ### 4.2 Auth
 
-- Email/password (argon2) with email verification, forgot password and reset password. Google OAuth is also supported.
-- **Access token:** a JWT that lasts 15 minutes. **Refresh token:** lasts 30 days, rotates on every use, and is stored hashed in `Session`. Both are httpOnly cookies.
-- `JwtAuthGuard` is global, with a `@Public()` decorator to opt out. `RolesGuard` + `@Roles('ADMIN')` protect admin routes.
-- Frontend `proxy.ts` (Next 16's replacement for `middleware.ts`) redirects `/dashboard/*` to `/login?next=…` when there's no session cookie. The real check always happens in the API.
-- Auth routes are rate-limited with `@nestjs/throttler`.
+- Email/password (argon2id via `@node-rs/argon2`) with email verification, forgot password and reset password. Google sign-in uses the OAuth authorization-code flow with PKCE and a `state` check, implemented directly (no passport).
+- **Access token:** an HS256 JWT (`{ sub, role, sid }`) that lasts 15 minutes, in the `access_token` cookie. Its cookie expires with it.
+- **Refresh token:** an opaque `<sessionId>.<secret>` that lasts 30 days, in the `refresh_token` cookie. Only a SHA-256 of the secret is stored in `Session`. It rotates on every refresh. An old secret presented after a 30-second grace window counts as theft and revokes the session. Inside the window, concurrent refreshes (parallel page loads) get a new access token without rotating again, so no valid cookie is orphaned.
+- Both cookies are httpOnly, SameSite=Lax, `Path=/`, and Secure in production. SameSite=Lax plus a JSON-only API is the CSRF defence.
+- **Password reset** signs out every device. Reset and verification links are single-use, stored hashed, and expire after 1 hour and 24 hours respectively. Forgot-password always returns 204, so it never reveals whether an email is registered.
+- `JwtAuthGuard` and `RolesGuard` are global. Opt out with `@Public()`, restrict with `@Roles('ADMIN')`, and get the user with `@CurrentUser()`. A role change applies from the user's next sign-in, because the role lives in the access token.
+- **Frontend `proxy.ts`** (Next 16's replacement for `middleware.ts`) runs on every page. When the access cookie has expired but a refresh cookie exists, it refreshes server-side and injects the new cookies into the same request. It redirects `/dashboard/*` to `/login?next=…` when there's no session. It signs out only on a 401 from the API, never because the API is having trouble. Pages re-check with `requireUser()`.
+- **Rate limits** (`@nestjs/throttler`, per IP, in-memory): 300 requests a minute for any route; 10 a minute for each sensitive auth route; 30 a minute for refresh; 3 a minute for resend-verification. `TRUST_PROXY` makes `req.ip` the real client behind Next.js or a load balancer.
+- **Email:** sent over SMTP with nodemailer (`SMTP_URL`). Without SMTP (local development), emails and their links are printed to the API log. SMTP is required in production.
 
 ### 4.3 Payments (Razorpay)
 
@@ -161,6 +165,8 @@ Field types for v1: `text`, `textarea`, `date`, `time`, `url`, `color`, `select`
 ---
 
 ## 5. Data model (Prisma, first version)
+
+> The source of truth is `prisma/schema.prisma` in the backend. Built so far: `User`, `Session` (with `previousTokenHash`/`rotatedAt` for race-safe rotation) and `VerificationToken` (with a `type` enum). The sketch below is the plan for the rest.
 
 ```prisma
 enum Role { USER ADMIN }
@@ -297,7 +303,7 @@ All routes are prefixed `/v1`. 🔓 = public, 🔒 = logged in, 👑 = admin.
 | POST | `/auth/register` | 🔓 |
 | POST | `/auth/login` | 🔓 |
 | POST | `/auth/refresh` | 🔓 (refresh cookie) |
-| POST | `/auth/logout` | 🔒 |
+| POST | `/auth/logout` | 🔓 (refresh cookie, so it works after the access token has expired) |
 | GET | `/auth/me` | 🔒 |
 | POST | `/auth/verify-email` | 🔓 |
 | POST | `/auth/resend-verification` | 🔒 |
@@ -370,16 +376,24 @@ All routes are prefixed `/v1`. 🔓 = public, 🔒 = logged in, 👑 = admin.
 
 ## 8. Environment variables
 
-**Backend `.env`**
+**Backend `.env`** (see `.env.example` for comments)
 ```
 NODE_ENV=development
 PORT=4000
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/wedding
 FRONTEND_URL=http://localhost:3000
-JWT_ACCESS_SECRET=
-JWT_REFRESH_SECRET=
-JWT_ACCESS_TTL=15m
-JWT_REFRESH_TTL=30d
+TRUST_PROXY=loopback
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/wedding
+JWT_ACCESS_SECRET=          # ≥ 32 random chars (refresh tokens are opaque, so no refresh secret)
+JWT_ACCESS_TTL_SECONDS=900
+REFRESH_TTL_DAYS=30
+COOKIE_SECURE=              # defaults to true in production
+ADMIN_EMAIL=                # used only by pnpm db:seed
+ADMIN_PASSWORD=
+SMTP_URL=                   # e.g. smtps://user:pass@smtp.example.com:465 (empty = log emails)
+MAIL_FROM=Wedding Card <no-reply@localhost>
+GOOGLE_CLIENT_ID=           # optional; redirect URI = FRONTEND_URL + /api/v1/auth/google/callback
+GOOGLE_CLIENT_SECRET=
+# Later phases:
 RAZORPAY_KEY_ID=
 RAZORPAY_KEY_SECRET=
 RAZORPAY_WEBHOOK_SECRET=
@@ -388,14 +402,6 @@ R2_ACCESS_KEY_ID=
 R2_SECRET_ACCESS_KEY=
 R2_BUCKET=
 R2_PUBLIC_URL=
-SMTP_HOST=
-SMTP_PORT=
-SMTP_USER=
-SMTP_PASS=
-MAIL_FROM=
-GOOGLE_CLIENT_ID=
-GOOGLE_CLIENT_SECRET=
-GOOGLE_CALLBACK_URL=http://localhost:3000/api/v1/auth/google/callback
 ```
 
 **Frontend `.env.local`**
@@ -422,16 +428,19 @@ Each phase ends with something working that can be demoed. Tick tasks off as the
 
 > **Note:** the first Prisma migration ships with the `User` model in Phase 1. A migration with no models would be empty.
 
-### Phase 1 — Authentication & roles
-- [ ] User, Session and VerificationToken models + migration
-- [ ] Register / login / logout / refresh with httpOnly cookies and refresh rotation
-- [ ] Global JWT guard + `@Public()`, `RolesGuard` + `@Roles()`, `@CurrentUser()`
-- [ ] Email verification + forgot/reset password (Mail module, SMTP)
-- [ ] Google OAuth
-- [ ] Throttling on auth routes
-- [ ] Seed one admin user from env
-- [ ] Frontend: login, signup, forgot/reset and verify pages; `?next=` handling with safe-redirect check; `proxy.ts` protecting `/dashboard`; session hook (`useMe`)
-- [ ] e2e tests: register → login → me → refresh → logout
+### Phase 1 — Authentication & roles ✅ (2026-11-21; e2e tests waiting on your local `DATABASE_URL`)
+- [x] User, Session and VerificationToken models + migration (`prisma/migrations/20261121000000_auth`)
+- [x] Register / login / logout / refresh with httpOnly cookies and race-safe refresh rotation with reuse detection
+- [x] Global JWT guard + `@Public()`, `RolesGuard` + `@Roles()`, `@CurrentUser()`
+- [x] Email verification + forgot/reset password (Mail module, SMTP or log)
+- [x] Google OAuth (code flow + PKCE; turned on by setting `GOOGLE_CLIENT_ID`/`SECRET`)
+- [x] Throttling on auth routes
+- [x] Seed one admin user from env (`pnpm db:seed`)
+- [x] Frontend: login, signup, forgot/reset and verify pages; `?next=` handling with safe-redirect check; `proxy.ts` protecting `/dashboard` and silently refreshing; `getCurrentUser()`/`requireUser()` server helpers; placeholder dashboard
+- [x] e2e tests written (`test/auth.e2e-spec.ts`: register, login, me, refresh rotation, reuse and races, logout, verify, reset, roles, Google redirects, rate limit)
+- [ ] Run `pnpm test:e2e` against your database (the global setup applies migrations first)
+
+> **Deviations:** there's no client-side `useMe` (TanStack Query) hook yet. The user is read on the server with `getCurrentUser()` inside `<Suspense>`, which is what Next 16 Cache Components recommends. TanStack Query arrives with the editor (Phase 5), when there's client data to cache. Login is allowed before email verification; Phase 4 decides whether checkout requires a verified email.
 
 ### Phase 2 — Template system
 - [ ] Template model + migration
