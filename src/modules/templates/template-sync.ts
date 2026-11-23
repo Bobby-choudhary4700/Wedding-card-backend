@@ -103,23 +103,42 @@ export async function loadManifests(
 }
 
 /**
- * Upserts each template by componentKey. Until the admin dashboard exists
- * (Phase 8), the manifest is the source of truth for every field.
+ * Upserts each template by componentKey.
+ *
+ * Fields are owned by one side or the other:
+ * - **Code** (always synced): slug, schema, sample data and share text,
+ *   because they must match the React component, plus the thumbnail.
+ * - **Catalog** (name, description, category, tags, price, order,
+ *   visibility, SEO text): taken from the manifest only when a template is
+ *   first created. After that the admin dashboard owns them, so a later
+ *   seed never undoes an admin's edit. `resetCatalog` (SEED_RESET_CATALOG=1)
+ *   overwrites them from the manifests again.
+ *
  * Templates missing from the manifests are left alone, because purchased
- * invitations may still reference them. Deactivate them by setting
- * `isActive: false` instead of deleting the folder.
+ * invitations may still reference them. Hide them in the admin dashboard
+ * instead of deleting the folder.
  */
 export async function syncTemplates(
   prisma: PrismaClient,
   templates: LoadedTemplate[],
   thumbnailKeys: Map<string, string> = new Map(),
+  options: { resetCatalog?: boolean } = {},
 ): Promise<{ created: string[]; updated: string[] }> {
   const created: string[] = [];
   const updated: string[] = [];
 
   for (const { manifest: m } of templates) {
-    const data = {
+    const codeOwned = {
       slug: m.slug,
+      schema: m.schema,
+      schemaVersion: m.schema.version,
+      defaultData: m.defaultData as object,
+      share: m.share ?? Prisma.DbNull,
+      ...(thumbnailKeys.has(m.componentKey) && {
+        thumbnailKey: thumbnailKeys.get(m.componentKey),
+      }),
+    };
+    const catalog = {
       name: m.name,
       description: m.description,
       category: m.category,
@@ -129,24 +148,20 @@ export async function syncTemplates(
       isActive: m.isActive,
       seoTitle: m.seoTitle ?? null,
       seoDescription: m.seoDescription ?? null,
-      schema: m.schema,
-      schemaVersion: m.schema.version,
-      defaultData: m.defaultData as object,
-      share: m.share ?? Prisma.DbNull,
-      ...(thumbnailKeys.has(m.componentKey) && {
-        thumbnailKey: thumbnailKeys.get(m.componentKey),
-      }),
     };
     const existing = await prisma.template.findUnique({
       where: { componentKey: m.componentKey },
       select: { id: true },
     });
     if (existing) {
-      await prisma.template.update({ where: { id: existing.id }, data });
+      await prisma.template.update({
+        where: { id: existing.id },
+        data: options.resetCatalog ? { ...codeOwned, ...catalog } : codeOwned,
+      });
       updated.push(m.componentKey);
     } else {
       await prisma.template.create({
-        data: { componentKey: m.componentKey, ...data },
+        data: { componentKey: m.componentKey, ...codeOwned, ...catalog },
       });
       created.push(m.componentKey);
     }

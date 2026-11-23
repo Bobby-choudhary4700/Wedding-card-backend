@@ -114,6 +114,8 @@ It doesn't run when `NODE_ENV=test`.
 Each template's manifest (fields, sample content, name, price) lives next to its React component in the frontend, at `src/templates/<key>/manifest.json`.
 `pnpm db:seed` validates every manifest and syncs it into the `Template` table. It reads `TEMPLATES_DIR`, default `../Wedding-Card/src/templates`, so check out both repos side by side.
 
+The manifest's name, description, category, tags, price, order, visibility and SEO text are only **starting values**: once a design exists, the admin dashboard owns them and the seed leaves them alone (it still syncs the slug, schema, sample data, share text and thumbnail). To copy them from the manifests again, run `SEED_RESET_CATALOG=1 pnpm db:seed`.
+
 | Method & path | Notes |
 |---|---|
 | `GET /v1/templates?category=&q=&sort=&page=&pageSize=` | Active templates. `sort`: `featured` (default), `newest`, `price-asc`, `price-desc` |
@@ -126,7 +128,7 @@ Setup, in **test mode** first:
 
 1. Razorpay Dashboard → Account & Settings → **API Keys** → generate test keys. Put them in `.env` as `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
 2. Account & Settings → **Payment capture** → turn on **automatic capture**. We treat a payment as complete when its checkout signature is valid; payments that are only authorised get refunded by Razorpay.
-3. **Webhooks** → add `https://<your api host>/v1/webhooks/razorpay` with the events `payment.captured`, `order.paid` and `payment.failed`, and a secret of your choice. Put that secret in `RAZORPAY_WEBHOOK_SECRET`. Locally, Razorpay can't reach localhost; use a tunnel (for example `cloudflared tunnel --url http://localhost:4000`) or rely on `/orders/verify`, which completes test payments by itself.
+3. **Webhooks** → add `https://<your api host>/v1/webhooks/razorpay` with the events `payment.captured`, `order.paid`, `payment.failed`, `refund.created`, `refund.processed` and `refund.failed`, and a secret of your choice. Put that secret in `RAZORPAY_WEBHOOK_SECRET`. Locally, Razorpay can't reach localhost; use a tunnel (for example `cloudflared tunnel --url http://localhost:4000`) or rely on `/orders/verify`, which completes test payments by itself.
 4. Restart the API, buy a design on the site, and pay with one of Razorpay's test cards or UPI IDs (see Razorpay's "test card details" docs).
 
 Without keys, `POST /v1/orders` answers `503 PAYMENTS_UNAVAILABLE` and the site shows a friendly message.
@@ -183,6 +185,22 @@ Photos go straight from the browser to storage: `POST /v1/media/uploads` gives a
 | `POST /v1/auth/reset-password` | `{ token, password }` → `204`. Signs out every device |
 | `GET /v1/auth/google?next=/path` | Redirects to Google, then back to `/api/v1/auth/google/callback` |
 
+## Admin dashboard
+
+Admins sign in on the site as usual and open `/admin` (an **Admin** link appears in the header). The first admin comes from `ADMIN_EMAIL` / `ADMIN_PASSWORD` and `pnpm db:seed`. A role change takes effect at the user's next sign-in.
+
+- **Refunds** are full refunds through Razorpay. They delete the customer's invitation and photos, email the customer, and can't be undone. They're idempotent: a retry or double click never refunds twice. Refunds made in the Razorpay dashboard are picked up by the refund webhooks.
+- **Deleting an account** (when a customer asks; the Privacy Policy promises it within 30 days) deletes invitations, photos and sign-ins and anonymises the user. Orders stay as records for tax purposes. Admin accounts can't be deleted this way.
+- **Designs**: edit name, description, price, category, tags, visibility, order and SEO text. Save through the admin page, which also refreshes the site's catalog cache. A hidden design can't be bought, but invitations made with it keep working.
+
+| Method & path | Notes |
+|---|---|
+| `GET /v1/admin/stats` | Revenue, sales per day (30 days), sales by design, counts |
+| `GET /v1/admin/orders?status=&q=&page=` | `status`: `completed` (default), `paid`, `refunded`, `abandoned`, `all` |
+| `GET /v1/admin/orders/:id`, `POST /v1/admin/orders/:id/refund` | Detail; full refund |
+| `GET /v1/admin/users?q=&page=`, `GET /v1/admin/users/:id`, `DELETE /v1/admin/users/:id` | Customers; delete an account |
+| `GET /v1/admin/templates`, `PATCH /v1/admin/templates/:id` | Designs; catalog fields only |
+
 ## Deploying
 
 The API and Postgres run on **Render** (`render.yaml`), the site on **Vercel**. Both in Singapore, the closest region to India. Do the steps in this order; use Razorpay **test** keys until everything works.
@@ -236,7 +254,7 @@ Then add your domain under the project's **Domains**.
 ### 5. Connect the pieces
 
 - **Render:** set `FRONTEND_URL` to the final site address if it changed.
-- **Razorpay** → Webhooks → `https://wedding-api.onrender.com/v1/webhooks/razorpay` (straight to the API), secret = `RAZORPAY_WEBHOOK_SECRET`, events `payment.captured` and `order.paid`. Turn on **automatic capture**.
+- **Razorpay** → Webhooks → `https://wedding-api.onrender.com/v1/webhooks/razorpay` (straight to the API), secret = `RAZORPAY_WEBHOOK_SECRET`, events `payment.captured`, `order.paid`, `payment.failed`, `refund.created`, `refund.processed` and `refund.failed`. Turn on **automatic capture**.
 - **Google sign-in (optional):** authorised redirect URI `https://your-site.example/api/v1/auth/google/callback`.
 
 ### 6. Check the client IP

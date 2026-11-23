@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
@@ -11,6 +12,7 @@ import type { Order, Template } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InvitationsService } from '../invitations/invitations.service.js';
 import { MailService } from '../mail/mail.service.js';
+import { MediaService } from '../media/media.service.js';
 import {
   PaymentGateway,
   paymentsUnavailable,
@@ -22,6 +24,7 @@ import {
 import {
   webhookPayloadSchema,
   type VerifyPaymentInput,
+  type WebhookPayload,
 } from './orders.schemas.js';
 
 /** An unpaid order for the same design is reused for this long (no new Razorpay order on every retry). */
@@ -45,6 +48,7 @@ export interface OrderSummary {
   currency: string;
   createdAt: string;
   paidAt: string | null;
+  refundedAt: string | null;
   template: { slug: string; name: string };
   invitationId: string | null;
 }
@@ -60,6 +64,7 @@ export class OrdersService {
     private readonly gateway: PaymentGateway,
     private readonly invitations: InvitationsService,
     private readonly mail: MailService,
+    private readonly media: MediaService,
     private readonly config: ConfigService<Env, true>,
   ) {}
 
@@ -204,10 +209,9 @@ export class OrdersService {
       return 'ignored';
     }
     const { event, payload } = parsed.data;
-    const result = await this.processWebhookEvent(
-      event,
-      payload.payment?.entity,
-    );
+    const result = event.startsWith('refund.')
+      ? await this.processRefundEvent(event, payload)
+      : await this.processWebhookEvent(event, payload.payment?.entity);
 
     if (params.eventId) {
       // Recorded after processing, so a crash mid-way lets Razorpay's retry
@@ -237,6 +241,155 @@ export class OrdersService {
       include: summaryInclude,
     });
     if (!row) throw orderNotFound();
+    return toOrderSummary(row);
+  }
+
+  /**
+   * Fully refunds a paid order (admin action). Razorpay is asked first, with
+   * the order id as the idempotency key, so retries and double clicks create
+   * one refund at most. Calling it for an already-refunded order is a no-op.
+   */
+  async refund(orderId: string, adminId: string): Promise<OrderSummary> {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: { template: true },
+    });
+    if (!order) throw orderNotFound();
+    if (order.status !== 'REFUNDED') {
+      if (order.status !== 'PAID' || !order.razorpayPaymentId) {
+        throw new ConflictException({
+          code: 'ORDER_NOT_REFUNDABLE',
+          message: 'Only paid orders can be refunded',
+        });
+      }
+      const refund = await this.gateway.refundPayment({
+        paymentId: order.razorpayPaymentId,
+        amountInPaise: order.amountInPaise,
+        idempotencyKey: `wc-refund-${order.id}`,
+        notes: { orderId: order.id, refundedBy: adminId },
+      });
+      await this.completeRefund(order, refund.id, adminId);
+    }
+    return this.getSummary(order.id);
+  }
+
+  /**
+   * Refund webhooks. Ours arrive too (and are no-ops by then); the point is
+   * refunds made in the Razorpay dashboard, and automatic refunds, which
+   * should end the same way as an admin refund here.
+   */
+  private async processRefundEvent(
+    event: string,
+    payload: WebhookPayload,
+  ): Promise<string> {
+    const payment = payload.payment?.entity;
+    const refund = payload.refund?.entity;
+    if (!payment?.order_id || !refund) return 'ignored';
+
+    const order = await this.prisma.order.findUnique({
+      where: { razorpayOrderId: payment.order_id },
+      include: { template: true },
+    });
+    if (!order) return 'unknown-order';
+
+    if (event === 'refund.failed') {
+      this.logger.error(
+        `Refund ${refund.id} FAILED for order ${order.id}; refund it again from the Razorpay dashboard`,
+        { orderId: order.id, refundId: refund.id },
+      );
+      return 'refund-failed';
+    }
+    if (event !== 'refund.created' && event !== 'refund.processed')
+      return 'ignored';
+
+    const fullyRefunded =
+      payment.refund_status === 'full' ||
+      (payment.amount_refunded ?? 0) >= order.amountInPaise;
+    if (!fullyRefunded) {
+      this.logger.warn(
+        `Partial refund ${refund.id} on order ${order.id}: the invitation stays`,
+        { orderId: order.id, refundId: refund.id },
+      );
+      return 'partial-refund';
+    }
+    if (order.status === 'CREATED') return 'not-paid';
+    const { newlyRefunded } = await this.completeRefund(order, refund.id, null);
+    return newlyRefunded ? 'refunded' : 'already-refunded';
+  }
+
+  /**
+   * The only place an order becomes REFUNDED: marks it, and deletes its
+   * invitation and photos, exactly once. As in fulfil(), the conditional
+   * update makes concurrent callers (admin + webhook) safe.
+   */
+  private async completeRefund(
+    order: OrderWithTemplate,
+    razorpayRefundId: string,
+    adminId: string | null,
+  ): Promise<{ newlyRefunded: boolean }> {
+    const result = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.order.updateMany({
+        where: { id: order.id, status: 'PAID' },
+        data: {
+          status: 'REFUNDED',
+          refundedAt: new Date(),
+          razorpayRefundId,
+          refundedById: adminId,
+        },
+      });
+      if (count === 0) return { newlyRefunded: false, keys: [] as string[] };
+      const invitation = await tx.invitation.findUnique({
+        where: { orderId: order.id },
+        select: { id: true, media: { select: { key: true } } },
+      });
+      if (invitation) {
+        // Media rows go with it (onDelete: Cascade); files are deleted below.
+        await tx.invitation.delete({ where: { id: invitation.id } });
+      }
+      return {
+        newlyRefunded: true,
+        keys: invitation?.media.map((m) => m.key) ?? [],
+      };
+    });
+
+    if (result.newlyRefunded) {
+      this.logger.log(`Order ${order.id} refunded (${razorpayRefundId})`, {
+        orderId: order.id,
+        refundId: razorpayRefundId,
+        adminId,
+      });
+      await this.media.deleteFiles(result.keys);
+      void this.sendRefundNotice(order, razorpayRefundId);
+    }
+    return { newlyRefunded: result.newlyRefunded };
+  }
+
+  private async sendRefundNotice(
+    order: OrderWithTemplate,
+    refundId: string,
+  ): Promise<void> {
+    try {
+      const user = await this.prisma.user.findUniqueOrThrow({
+        where: { id: order.userId },
+      });
+      if (user.deletedAt) return;
+      await this.mail.sendRefundNotice(user.email, user.name, {
+        templateName: order.template.name,
+        amountInPaise: order.amountInPaise,
+        refundId,
+      });
+    } catch (error) {
+      this.logger.error(
+        `Could not send the refund notice for order ${order.id}: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  private async getSummary(orderId: string): Promise<OrderSummary> {
+    const row = await this.prisma.order.findUniqueOrThrow({
+      where: { id: orderId },
+      include: summaryInclude,
+    });
     return toOrderSummary(row);
   }
 
@@ -367,6 +520,7 @@ function toOrderSummary(
     currency: o.currency,
     createdAt: o.createdAt.toISOString(),
     paidAt: o.paidAt?.toISOString() ?? null,
+    refundedAt: o.refundedAt?.toISOString() ?? null,
     template: o.template,
     invitationId: o.invitation?.id ?? null,
   };

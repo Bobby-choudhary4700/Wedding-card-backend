@@ -126,7 +126,9 @@ export class AuthService {
 
   async me(userId: string): Promise<PublicUser> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!user) {
+    // A deleted account's access token stays valid for up to 15 minutes; the
+    // site treats this 401 as signed out.
+    if (!user || user.deletedAt) {
       throw new UnauthorizedException({
         code: 'UNAUTHENTICATED',
         message: 'Sign in required',

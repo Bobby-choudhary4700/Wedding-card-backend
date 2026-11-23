@@ -4,6 +4,7 @@ import nodemailer, { type Transporter } from 'nodemailer';
 import type { Env } from '../../config/env.schema.js';
 import {
   orderConfirmationEmail,
+  refundNoticeEmail,
   passwordResetEmail,
   verifyEmailEmail,
 } from './mail.templates.js';
@@ -68,6 +69,14 @@ export class MailService implements OnModuleInit {
       to,
       ...orderConfirmationEmail(name, { ...order, link }),
     });
+  }
+
+  sendRefundNotice(
+    to: string,
+    name: string,
+    refund: { templateName: string; amountInPaise: number; refundId: string },
+  ): Promise<void> {
+    return this.send({ to, ...refundNoticeEmail(name, refund) });
   }
 
   /**

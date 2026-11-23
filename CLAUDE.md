@@ -10,7 +10,7 @@ Guidance for Claude Code in this project. The full product and build plan is in 
 
 A marketplace for **online wedding invitation templates** (similar in concept to missingpieceinvites.com, but with our own original designs). Users browse templates, buy one through **Razorpay**, customise it in an **editor playground**, and publish it as a hosted invite page at `/i/<slug>`.
 
-There are two roles: `USER` and `ADMIN`. The admin dashboard comes later. Until then, templates are added through a seed script.
+There are two roles: `USER` and `ADMIN`. Admins work in the dashboard at `/admin` (catalog, orders and refunds, customers). New designs are still added in code and synced by the seed script.
 
 ## Workspace layout
 
@@ -96,7 +96,7 @@ Before you present backend work, run `pnpm typecheck && pnpm lint && pnpm test`,
 ## Conventions
 
 **Backend**
-- One feature module per domain under `src/modules/<name>/`: `health`, `auth`, `users`, `templates`, `orders`, `payments`, `invitations`, `media`, `mail`, `maintenance` (scheduled jobs). Cross-cutting code goes in `src/common/`, config in `src/config/`, and Prisma in `src/prisma/`.
+- One feature module per domain under `src/modules/<name>/`: `health`, `auth`, `users`, `templates`, `orders`, `payments`, `invitations`, `media`, `mail`, `maintenance` (scheduled jobs), `admin` (the back office: its own read queries, and changes through the domain services). Cross-cutting code goes in `src/common/`, config in `src/config/`, and Prisma in `src/prisma/`.
 - Controllers stay thin and services hold the logic. Inject the global `PrismaService`; don't create new Prisma clients.
 - Validate every input with a Zod schema on the parameter: `@Body({ schema: createXSchema })`, `@Query({ schema })`, `@Param('id', { schema })`. The global pipe (in `src/app.setup.ts`) turns failures into `VALIDATION_ERROR`. `z.object` strips unknown keys; use `z.strictObject` to reject them instead. Put schemas next to the module in `<name>.schemas.ts`, and export the inferred types.
 - **Error format** (`src/common/filters/all-exceptions.filter.ts`): `{ "error": { "code", "message", "details"? } }`. Throw Nest HTTP exceptions; set a specific code with `new ConflictException({ code: 'SLUG_TAKEN', message })`. Unknown errors become a generic 500 and are only logged.
@@ -164,7 +164,15 @@ Full design: PLAN.md §4.2.
 - All Razorpay API calls go through the injectable `PaymentGateway` (`src/modules/payments/razorpay.gateway.ts`). e2e tests override it with `FakePaymentGateway` (`test/utils/test-app.ts`), so tests never call Razorpay.
 - Signatures: `isValidPaymentSignature` / `isValidWebhookSignature` (`signatures.ts`). Webhooks are checked against `req.rawBody`, which needs `rawBody: true` in `NestFactory.create` (main.ts) and in the test app.
 - `OrdersService.fulfil` is the **only** place an order becomes PAID. It's a single transaction with a conditional `updateMany`, so it's idempotent and safe under concurrency. Reuse it; never mark orders paid elsewhere.
+- Likewise, `OrdersService.completeRefund` is the **only** place an order becomes REFUNDED (it deletes the invitation and photos). Admin refunds go through `OrdersService.refund`, which calls Razorpay with the idempotency key `wc-refund-<orderId>`; refund webhooks call `completeRefund` directly.
 - Frontend: Checkout.js is loaded only on click (`@/lib/razorpay`). The checkout UI lives in `components/checkout/checkout-panel.tsx`.
+
+## Admin in code
+
+- Backend: `/v1/admin/*` lives in `src/modules/admin` with `@Roles('ADMIN')` on the controller and `Cache-Control: no-store` on reads. Reads are `AdminQueriesService`; anything that moves money or deletes data goes through a domain service (`OrdersService.refund`) or a dedicated one (`AdminAccountsService.deleteAccount`). Log every admin change with the admin's id.
+- Catalog fields (name, description, category, tags, price, visibility, order, SEO) belong to the admin once a design exists; `syncTemplates` only syncs code-owned fields (slug, schema, sample data, share text, thumbnail). Don't make the seed overwrite catalog fields again.
+- Frontend: pages under `app/(site)/admin` call `requireAdmin(path)` inside `<Suspense>` (non-admins get a 404). Mutations that change public catalog data use a Server Action that calls the API and then `updateTag('templates')` (see `admin/templates/actions.ts`); other mutations call `apiFetch` and then `router.refresh()`. Destructive actions need a confirmation dialog that states the consequences.
+- Every price shown anywhere goes through `formatPrice` / `money()`: never round a price, since it must equal what's charged.
 
 ## Templates must be original
 

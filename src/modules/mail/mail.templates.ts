@@ -53,6 +53,39 @@ export function passwordResetEmail(name: string, link: string) {
   };
 }
 
+export function refundNoticeEmail(
+  name: string,
+  refund: { templateName: string; amountInPaise: number; refundId: string },
+) {
+  const amount = formatInr(refund.amountInPaise);
+  const safeName = escapeHtml(name);
+  const safeTemplate = escapeHtml(refund.templateName);
+  return {
+    subject: `Refund of ${amount} on its way`,
+    html: layout(
+      'Your refund is on its way',
+      `<p style="font-family:Arial,sans-serif;line-height:1.5">Hi ${safeName}, we've refunded <strong>${amount}</strong> for the <strong>${safeTemplate}</strong> design to your original payment method. It usually reaches your account within 5 to 7 working days.</p>
+<p style="font-family:Arial,sans-serif;line-height:1.5">As our refund policy describes, the invitation made with this design has been removed from your account.</p>
+<p style="font-family:Arial,sans-serif;font-size:13px;color:#7a6a6a">Refund reference: ${escapeHtml(refund.refundId)}</p>`,
+    ),
+    text: `Hi ${name},
+
+We've refunded ${amount} for the ${refund.templateName} design to your original payment method. It usually reaches your account within 5 to 7 working days.
+
+As our refund policy describes, the invitation made with this design has been removed from your account.
+
+Refund reference: ${refund.refundId}`,
+  };
+}
+
+function formatInr(amountInPaise: number): string {
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 2,
+  }).format(amountInPaise / 100);
+}
+
 export function orderConfirmationEmail(
   name: string,
   order: {
@@ -62,11 +95,7 @@ export function orderConfirmationEmail(
     link: string;
   },
 ) {
-  const amount = new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 2,
-  }).format(order.amountInPaise / 100);
+  const amount = formatInr(order.amountInPaise);
   const safeName = escapeHtml(name);
   const safeTemplate = escapeHtml(order.templateName);
   return {

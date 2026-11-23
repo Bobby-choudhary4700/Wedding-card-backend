@@ -10,7 +10,7 @@ A website that sells **editable online wedding invitation templates**. Couples p
 
 **Roles**
 - **User:** browses, buys, edits and publishes invitations, and manages them from a dashboard.
-- **Admin:** manages templates, orders and users. _The admin dashboard is a later phase. Until then, templates are added by seed script._
+- **Admin:** manages the catalog (names, prices, visibility), orders and refunds, and customers, at `/admin`. New designs are still added by developers (component + manifest) and arrive through the seed.
 
 **Repos**
 - Frontend: `Wedding-Card` (Next.js)
@@ -145,6 +145,7 @@ Field types for v1: `text`, `textarea`, `date`, `time`, `url`, `color`, `select`
 3. On success, the frontend calls `POST /orders/verify { razorpayOrderId, razorpayPaymentId, razorpaySignature }`. The server checks `HMAC_SHA256(order_id|payment_id, key_secret)`, marks the order `PAID`, and creates the `Invitation` filled with `defaultData`. It returns `invitationId`.
 4. `POST /webhooks/razorpay` handles `payment.captured` / `payment.failed` and is verified against the raw body with the webhook secret. It is the backup path if the user closes the tab before step 3.
 5. Steps 3 and 4 are idempotent: a unique constraint on `Invitation.orderId` plus a transaction means a paid order produces one invitation, however many times it is processed.
+6. **Refunds** (Phase 8): an admin refunds a paid order in full from `/admin/orders/:id`. `POST /admin/orders/:id/refund` calls Razorpay with `X-Refund-Idempotency: wc-refund-<orderId>`, so retries and double clicks create one refund. `OrdersService.completeRefund` then marks the order `REFUNDED` and deletes its invitation and photos, exactly once. The `refund.created` / `refund.processed` webhooks do the same for refunds made in the Razorpay dashboard (full refunds only); `refund.failed` is logged as an error.
 
 ### 4.4 Media (R2)
 
@@ -171,16 +172,16 @@ Field types for v1: `text`, `textarea`, `date`, `time`, `url`, `color`, `select`
 
 | Model | Purpose | Notes |
 |---|---|---|
-| `User` | An account | `role` (`USER`/`ADMIN`), optional `passwordHash` (Google-only accounts), `googleId`, `emailVerified` |
+| `User` | An account | `role` (`USER`/`ADMIN`), optional `passwordHash` (Google-only accounts), `googleId`, `emailVerified`, `deletedAt` (anonymised; the row stays for its orders) |
 | `Session` | One signed-in device | Hashed refresh secret, plus `previousTokenHash`/`rotatedAt` for race-safe rotation; `expiresAt`, `lastUsedAt` |
 | `VerificationToken` | Email-verify and password-reset links | `type` enum (`EMAIL_VERIFY`/`PASSWORD_RESET`), hashed, single-use (`usedAt`) |
 | `Template` | A design for sale | `slug`, `componentKey`, `category`, `priceInPaise`, `schema` + `schemaVersion`, `defaultData`, optional `share` patterns, `isActive`, `sortOrder`, R2 `thumbnailKey`/`previewImageKeys` |
-| `Order` | One purchase attempt | `amountInPaise` copied from the template, `status` (`CREATED`/`PAID`), unique `razorpayOrderId` and `razorpayPaymentId` |
+| `Order` | One purchase attempt | `amountInPaise` copied from the template, `status` (`CREATED`/`PAID`/`REFUNDED`), unique `razorpayOrderId`, `razorpayPaymentId` and `razorpayRefundId`; `refundedAt`, `refundedById` |
 | `Invitation` | A customer's invitation, one per paid order | Unique `orderId` and `slug`, `data` JSON, `status` (`DRAFT`/`PUBLISHED`), `allowIndex`, `publishedAt` |
 | `Media` | An uploaded photo | Belongs to an invitation (cascade delete), unique storage `key`, `confirmedAt` set once the file arrives |
 | `WebhookEvent` | Razorpay deliveries already processed | Keyed by `X-Razorpay-Event-Id` |
 
-_Later: `FAILED`/`REFUNDED` order statuses (with refunds, Phase 8), and an `Rsvp` table (invitationId, guestName, phone, attending, guestCount, message)._
+_Later: an `Rsvp` table (invitationId, guestName, phone, attending, guestCount, message)._
 
 ---
 
@@ -208,7 +209,8 @@ All routes are prefixed `/v1`. 🔓 = public, 🔒 = logged in, 👑 = admin.
 | GET | `/templates?category=&q=&sort=&page=` | 🔓 |
 | GET | `/templates/categories` | 🔓 |
 | GET | `/templates/:slug` | 🔓 (includes schema + defaultData) |
-| POST/PATCH/DELETE | `/admin/templates…` | 👑 _(Phase 8)_ |
+| GET | `/admin/templates` | 👑 every design (hidden ones too) with paid-order counts, plus the category list |
+| PATCH | `/admin/templates/:id` | 👑 catalog fields only: `name`, `description`, `category`, `tags`, `priceInPaise`, `isActive`, `sortOrder`, `seoTitle`, `seoDescription` (strict: anything else is a 400) |
 
 **Orders & payments**
 | Method | Path | |
@@ -216,7 +218,17 @@ All routes are prefixed `/v1`. 🔓 = public, 🔒 = logged in, 👑 = admin.
 | POST | `/orders` | 🔒 `{ templateSlug }` → Checkout.js options. The price comes from the DB, and an unpaid order is reused for 30 min. 503 `PAYMENTS_UNAVAILABLE` without keys |
 | POST | `/orders/verify` | 🔒 `{ razorpayOrderId, razorpayPaymentId, razorpaySignature }` → `{ orderId, status, invitationId }`. Idempotent |
 | GET | `/orders`, `/orders/:id` | 🔒 owner |
-| POST | `/webhooks/razorpay` | 🔓 Raw-body HMAC, deduped by `X-Razorpay-Event-Id`; handles `payment.captured`/`order.paid` (amount-checked) |
+| POST | `/webhooks/razorpay` | 🔓 Raw-body HMAC, deduped by `X-Razorpay-Event-Id`; handles `payment.captured`/`order.paid` (amount-checked) and `refund.created`/`refund.processed`/`refund.failed` |
+
+**Admin** (👑 every route; responses are `no-store`)
+| Method | Path | |
+|---|---|---|
+| GET | `/admin/stats` | Gross, refunded and net revenue; sales per day for 30 days (India time); sales by design; customer and invitation counts |
+| GET | `/admin/orders?status=&q=&page=` | `status`: `completed` (default: paid + refunded), `paid`, `refunded`, `abandoned`, `all`. `q` matches email, name, order/payment/refund IDs |
+| GET | `/admin/orders/:id` | With customer, design and invitation |
+| POST | `/admin/orders/:id/refund` | Full refund (see §4.3). 409 `ORDER_NOT_REFUNDABLE` unless paid; repeat calls return the refunded order |
+| GET | `/admin/users?q=&page=`, `/admin/users/:id` | Customers with counts; detail with orders and invitations |
+| DELETE | `/admin/users/:id` | Deletes invitations, photos, sessions and links, anonymises the user, keeps orders. 409 `CANNOT_DELETE_ADMIN`, 400 `CANNOT_DELETE_SELF` |
 
 **Invitations**
 | Method | Path | |
@@ -257,6 +269,7 @@ All routes are prefixed `/v1`. 🔓 = public, 🔒 = logged in, 👑 = admin.
 | `/dashboard/invitations/[id]/edit` | Client, noindex | Editor playground |
 | `/dashboard/orders` | Dynamic, noindex | Order history |
 | `/dashboard/account` | Dynamic, noindex | Profile, password |
+| `/admin`, `/admin/orders[/id]`, `/admin/users[/id]`, `/admin/templates[/id]` | Dynamic, noindex | Admin dashboard (404 for non-admins) |
 | `/i/[slug]` | Dynamic + cache, noindex default | The published invitation |
 
 **Editor playground**
@@ -347,7 +360,7 @@ Each phase ends with something working that can be demoed. Tick tasks off as the
 - [x] Migrations applied, `pnpm db:seed` synced both templates, and `pnpm test:e2e` passes (34 tests: app, auth, templates)
 - [ ] Look at both templates in a browser on phone and desktop widths (not yet seen visually)
 
-> **Changes from the plan:** manifests (schema, sample data, price) live **next to the component in the frontend** instead of in a backend seed folder, so each template is one self-contained, previewable, type-checked unit. The backend still validates and stores them. There are no thumbnail images yet; they arrive in Phase 3 (screenshots of the live designs). Until the admin dashboard (Phase 8), re-running the seed overwrites a template's name and price from its manifest.
+> **Changes from the plan:** manifests (schema, sample data, price) live **next to the component in the frontend** instead of in a backend seed folder, so each template is one self-contained, previewable, type-checked unit. The backend still validates and stores them. There are no thumbnail images yet; they arrive in Phase 3 (screenshots of the live designs). Since Phase 8, the seed sets catalog fields (name, price, …) only when it creates a design; after that the admin dashboard owns them.
 
 ### Phase 3 — Public site & SEO ✅ (2026-11-21)
 - [x] Landing page: hero, featured designs (live from the API), how it works, features, categories, FAQ (native `<details>`, FAQPage JSON-LD), closing CTA
@@ -377,7 +390,7 @@ Each phase ends with something working that can be demoed. Tick tasks off as the
 - [x] Tests: 15 e2e (bad signature, idempotent and concurrent verify, ownership, webhook dedupe, amount mismatch, unknown orders, 503 without keys, DB price) and 6 unit; plus a browser run of the whole flow with only the Razorpay popup stubbed
 - [ ] **Your step:** add Razorpay **test** keys to the backend `.env`, enable auto-capture, register the webhook, then make one test payment (see the backend README)
 
-> **Notes:** Razorpay is called with `fetch` (one endpoint, no SDK). Payments are treated as complete when the checkout signature is valid, so turn on **automatic capture** in the Razorpay dashboard, or authorised payments get refunded. Failed payment attempts are only logged, because the customer can retry on the same order; a FAILED or REFUNDED status arrives with refunds in Phase 8. Login doesn't require a verified email to buy (less friction); receipts go to the account email.
+> **Notes:** Razorpay is called with `fetch` (one endpoint, no SDK). Payments are treated as complete when the checkout signature is valid, so turn on **automatic capture** in the Razorpay dashboard, or authorised payments get refunded. Failed payment attempts are only logged, because the customer can retry on the same order; REFUNDED arrived with refunds in Phase 8. Login doesn't require a verified email to buy (less friction); receipts go to the account email.
 
 ### Phase 5 — Editor playground ✅ (2026-11-21; R2 uploads untested until R2 is configured)
 - [x] Media model + migration (`20261121030000_media`)
@@ -421,12 +434,22 @@ Each phase ends with something working that can be demoed. Tick tasks off as the
 > - "Unused" photos are found by searching all of the owner's invitations for any string ending with the photo's storage key, not by walking the schema, so a schema change or a new CDN domain can't make photos that are in use look unused. A row is deleted only after its file is, so a failed R2 delete is retried next hour.
 > - The e2e suite uses the development database, so its cleanup tests are scoped to test users (`MediaService.cleanUp({ userId })`).
 > - **Render:** the Blueprint uses the smallest paid plans. Free web services can't run `preDeployCommand` and sleep when idle, and free Postgres has no backups. The seed runs from a laptop (it reads the frontend's manifests), with the developer's IP allowed on the database for the duration. `TRUST_PROXY=2` assumes Vercel forwards the visitor's IP on the `/api` rewrite, which isn't documented; the guide has a check. Direct calls to the `onrender.com` address can choose the IP the rate limiter sees.
-> - **Legal pages promise:** a full refund within 7 days if the invitation was never published, and for technical failures or duplicate charges; account deletion within 30 days on request. Until Phase 8 both are manual (Razorpay dashboard, and a database change), so keep the volume in mind.
+> - **Legal pages promise:** a full refund within 7 days if the invitation was never published, and for technical failures or duplicate charges; account deletion within 30 days on request. Both are buttons in the admin dashboard since Phase 8.
 
-### Phase 8 — Admin dashboard (later)
-- [ ] Admin template CRUD (upload thumbnails, edit schema/defaultData, activate/deactivate, set price)
-- [ ] Orders list + refunds, users list, revenue summary
-- [ ] Refund flow that also removes the invitation (Refund Policy promises this), and account deletion (Privacy Policy promises it within 30 days); orders currently block deleting a user
+### Phase 8 — Admin dashboard ✅ (2026-11-23)
+- [x] Migration `20261123000000_admin`: `REFUNDED` order status, refund fields on `Order`, `User.deletedAt`, an index for revenue queries
+- [x] Refunds: `PaymentGateway.refundPayment` (Razorpay refund API with an idempotency key), `OrdersService.refund` + `completeRefund` (the only way an order becomes REFUNDED; deletes the invitation and photos once; emails the customer), refund webhooks for dashboard refunds
+- [x] Account deletion: anonymises the user and deletes invitations, photos, sessions and links; orders are kept for tax records; `/auth/me` treats deleted accounts as signed out
+- [x] Catalog editing: name, description, category, tags, price, visibility, order, SEO text. `pnpm db:seed` no longer overwrites these for existing designs (`SEED_RESET_CATALOG=1` does)
+- [x] Admin API (`/v1/admin/*`, ADMIN role, no-store): stats, orders, customers, designs
+- [x] Frontend `/admin`: overview (stat tiles, 30-day sales chart with a table view, sales by design), orders (status filters, search, pagination, refund with confirmation and the policy hint), customers (search, detail, delete with typed confirmation), designs (edit form through a Server Action that refreshes the catalog cache with `updateTag`); an Admin link in the header for admins; customers see refunded orders
+- [x] Tests: 16 e2e (role gating, refund once + concurrent refunds, webhook dashboard/partial/failed refunds, deletion, catalog edits and validation, seed ownership, stats); browser run of every admin page (refund error path, form save and validation, 404 for customers)
+- [ ] _Not built:_ thumbnail upload and schema editing (both come from the code: `pnpm thumbnails` + the seed), partial refunds, changing roles (use the seed or the database)
+
+> **Notes:**
+> - Found and fixed during testing: the catalog showed prices rounded to whole rupees, so ₹1,234.50 appeared as ₹1,235. `formatPrice` now shows paise whenever a price has them.
+> - Edit catalog fields in the admin, not through the API directly: only the admin's Server Action refreshes the site's catalog cache at once. Otherwise changes appear when the cache expires (minutes).
+> - A deleted customer's access token stays valid for up to 15 minutes, but `/auth/me` already returns 401, so the site treats them as signed out.
 
 ---
 

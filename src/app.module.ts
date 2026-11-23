@@ -12,6 +12,7 @@ import { StorageModule } from './modules/storage/storage.module.js';
 import { TemplatesModule } from './modules/templates/templates.module.js';
 import { InvitationsModule } from './modules/invitations/invitations.module.js';
 import { OrdersModule } from './modules/orders/orders.module.js';
+import { AdminModule } from './modules/admin/admin.module.js';
 import { MaintenanceModule } from './modules/maintenance/maintenance.module.js';
 import { MediaModule } from './modules/media/media.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
@@ -43,6 +44,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     OrdersModule,
     MediaModule,
     MaintenanceModule,
+    AdminModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

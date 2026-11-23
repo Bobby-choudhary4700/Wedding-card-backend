@@ -283,6 +283,16 @@ export class MediaService {
     }
   }
 
+  /**
+   * Deletes stored files whose rows were already removed in a transaction
+   * (refunds, account deletion). Never throws: a failure is logged with the
+   * key, since the row that would let the cleanup job retry is gone.
+   */
+  async deleteFiles(keys: string[]): Promise<void> {
+    if (this.mode === 'disabled') return;
+    for (const key of keys) await this.tryDeleteStored(key);
+  }
+
   /** Every string value in all of a user's invitations. */
   private async stringsInInvitations(userId: string): Promise<string[]> {
     const invitations = await this.prisma.invitation.findMany({

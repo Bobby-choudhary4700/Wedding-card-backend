@@ -32,9 +32,23 @@ export const webhookPayloadSchema = z.object({
             amount: z.number(),
             currency: z.string(),
             status: z.string(),
+            amount_refunded: z.number().optional(),
+            /** null, "partial" or "full" */
+            refund_status: z.string().nullable().optional(),
+          }),
+        })
+        .optional(),
+      refund: z
+        .object({
+          entity: z.object({
+            id: z.string(),
+            payment_id: z.string(),
+            amount: z.number(),
+            status: z.string(),
           }),
         })
         .optional(),
     })
     .default({}),
 });
+export type WebhookPayload = z.infer<typeof webhookPayloadSchema>['payload'];

@@ -14,7 +14,8 @@ import { OrdersService } from './orders.service.js';
 
 /**
  * Razorpay → us. Register this URL in Razorpay Dashboard → Webhooks with the
- * events payment.captured, order.paid and payment.failed:
+ * events payment.captured, order.paid, payment.failed, refund.created,
+ * refund.processed and refund.failed:
  *   https://<api host>/v1/webhooks/razorpay
  * The signature is checked against the raw body (rawBody: true in main.ts).
  */

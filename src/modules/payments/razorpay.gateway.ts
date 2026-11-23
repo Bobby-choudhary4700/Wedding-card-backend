@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   Logger,
   ServiceUnavailableException,
@@ -19,8 +20,25 @@ export interface GatewayOrder {
   id: string;
 }
 
+export interface CreateGatewayRefund {
+  paymentId: string;
+  amountInPaise: number;
+  /**
+   * Sent as X-Refund-Idempotency. Razorpay creates at most one refund per
+   * key, so a retry or a double click can never refund twice.
+   */
+  idempotencyKey: string;
+  notes: Record<string, string>;
+}
+
+export interface GatewayRefund {
+  id: string;
+  /** "pending" or "processed" (Razorpay's final state). */
+  status: string;
+}
+
 /**
- * The one call we make to Razorpay's API. It's an injectable token, so the
+ * The calls we make to Razorpay's API. It's an injectable token, so the
  * e2e tests can swap in a fake gateway and the whole payment flow runs offline.
  */
 export abstract class PaymentGateway {
@@ -28,13 +46,22 @@ export abstract class PaymentGateway {
   /** Public key for Checkout.js. */
   abstract get keyId(): string;
   abstract createOrder(input: CreateGatewayOrder): Promise<GatewayOrder>;
+  abstract refundPayment(input: CreateGatewayRefund): Promise<GatewayRefund>;
 }
 
 const orderResponseSchema = z.object({ id: z.string().startsWith('order_') });
+const refundResponseSchema = z.object({
+  id: z.string().startsWith('rfnd_'),
+  status: z.string(),
+});
+const errorResponseSchema = z.object({
+  error: z.object({ description: z.string().optional() }),
+});
 
 /**
- * Razorpay Orders API over fetch: one endpoint, so no SDK dependency.
+ * Razorpay's REST API over fetch (two endpoints, so no SDK dependency).
  * https://razorpay.com/docs/api/orders/create/
+ * https://razorpay.com/docs/api/refunds/create-normal/
  */
 @Injectable()
 export class RazorpayGateway extends PaymentGateway {
@@ -67,7 +94,7 @@ export class RazorpayGateway extends PaymentGateway {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          authorization: `Basic ${Buffer.from(`${this.id}:${this.secret}`).toString('base64')}`,
+          authorization: this.authorization(),
         },
         body: JSON.stringify({
           amount: input.amountInPaise,
@@ -89,6 +116,61 @@ export class RazorpayGateway extends PaymentGateway {
       throw paymentsUnavailable();
     }
     return orderResponseSchema.parse(await res.json());
+  }
+
+  /** A full, normal-speed refund (5 to 7 working days for the customer). */
+  async refundPayment(input: CreateGatewayRefund): Promise<GatewayRefund> {
+    if (!this.isEnabled) throw paymentsUnavailable();
+    let res: Response;
+    try {
+      res = await fetch(
+        `https://api.razorpay.com/v1/payments/${encodeURIComponent(input.paymentId)}/refund`,
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: this.authorization(),
+            'x-refund-idempotency': input.idempotencyKey,
+          },
+          body: JSON.stringify({
+            amount: input.amountInPaise,
+            speed: 'normal',
+            notes: input.notes,
+          }),
+          signal: AbortSignal.timeout(15_000),
+        },
+      );
+    } catch (error) {
+      this.logger.error(`Razorpay unreachable: ${(error as Error).message}`);
+      throw paymentsUnavailable();
+    }
+    if (res.status === 400) {
+      // Razorpay refused, e.g. "The payment has been fully refunded already."
+      // Its description is safe and useful to show the admin.
+      const parsed = errorResponseSchema.safeParse(
+        await res.json().catch(() => null),
+      );
+      const reason = parsed.data?.error.description ?? 'Refund rejected';
+      this.logger.warn(
+        `Razorpay refused refund of ${input.paymentId}: ${reason}`,
+      );
+      throw new BadRequestException({
+        code: 'REFUND_REJECTED',
+        message: `Razorpay refused the refund: ${reason}`,
+      });
+    }
+    if (!res.ok) {
+      // 409 means the same refund is still being processed: retrying is safe.
+      this.logger.error(
+        `Razorpay refund failed: HTTP ${res.status} ${(await res.text()).slice(0, 300)}`,
+      );
+      throw paymentsUnavailable();
+    }
+    return refundResponseSchema.parse(await res.json());
+  }
+
+  private authorization(): string {
+    return `Basic ${Buffer.from(`${this.id}:${this.secret}`).toString('base64')}`;
   }
 }
 

@@ -32,6 +32,9 @@ model User {
   role          Role      @default(USER)
   emailVerified DateTime?
   googleId      String?   @unique
+  /// Set when the account is deleted. The row stays (anonymised) because
+  /// paid orders must be kept for tax records; see AdminUsersService.deleteAccount.
+  deletedAt     DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -119,6 +122,8 @@ model Template {
 enum OrderStatus {
   CREATED
   PAID
+  /// Fully refunded. Its invitation has been deleted; the order stays as a record.
+  REFUNDED
 }
 
 /// One purchase attempt of one template. The amount is copied from the
@@ -133,6 +138,10 @@ model Order {
   razorpayOrderId   String      @unique
   razorpayPaymentId String?     @unique
   paidAt            DateTime?
+  razorpayRefundId  String?     @unique
+  refundedAt        DateTime?
+  /// The admin who issued the refund here; null when it came from the Razorpay dashboard.
+  refundedById      String?
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
 
@@ -141,6 +150,7 @@ model Order {
   invitation Invitation?
 
   @@index([userId, createdAt])
+  @@index([status, paidAt])
 }
 
 enum InvitationStatus {

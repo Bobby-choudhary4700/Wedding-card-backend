@@ -84,15 +84,22 @@ async function seedTemplates(): Promise<void> {
   const dir = defaultTemplatesDir();
   const templates = await loadManifests(dir);
   const thumbnails = await uploadThumbnails(templates);
+  // Name, price, visibility etc. belong to the admin dashboard once a
+  // design exists. SEED_RESET_CATALOG=1 copies them from the manifests again.
+  const resetCatalog = process.env.SEED_RESET_CATALOG === '1';
   const { created, updated } = await syncTemplates(
     prisma,
     templates,
     thumbnails,
+    { resetCatalog },
   );
   console.log(
     `• Templates from ${dir}: ${created.length} created, ${updated.length} updated` +
       (created.length + updated.length
         ? ` (${[...created, ...updated].join(', ')})`
+        : '') +
+      (updated.length && !resetCatalog
+        ? '. Catalog fields of existing designs were kept (SEED_RESET_CATALOG=1 overwrites them).'
         : ''),
   );
 }

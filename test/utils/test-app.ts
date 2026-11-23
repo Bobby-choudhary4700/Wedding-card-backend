@@ -10,7 +10,9 @@ import {
 import {
   PaymentGateway,
   type CreateGatewayOrder,
+  type CreateGatewayRefund,
   type GatewayOrder,
+  type GatewayRefund,
 } from '../../src/modules/payments/razorpay.gateway.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
 
@@ -33,6 +35,24 @@ export class FakePaymentGateway extends PaymentGateway {
     return Promise.resolve({
       id: `order_e2e${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
     });
+  }
+
+  /** Every refund request, including repeats. */
+  readonly refundCalls: CreateGatewayRefund[] = [];
+  /** Like Razorpay: one refund per idempotency key, however often it's asked. */
+  private readonly refundsByKey = new Map<string, GatewayRefund>();
+
+  refundPayment(input: CreateGatewayRefund): Promise<GatewayRefund> {
+    this.refundCalls.push(input);
+    let refund = this.refundsByKey.get(input.idempotencyKey);
+    if (!refund) {
+      refund = {
+        id: `rfnd_e2e${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
+        status: 'processed',
+      };
+      this.refundsByKey.set(input.idempotencyKey, refund);
+    }
+    return Promise.resolve(refund);
   }
 }
 
