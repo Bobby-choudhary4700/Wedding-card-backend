@@ -182,3 +182,89 @@ Photos go straight from the browser to storage: `POST /v1/media/uploads` gives a
 | `POST /v1/auth/forgot-password` | `{ email }` → always `204` |
 | `POST /v1/auth/reset-password` | `{ token, password }` → `204`. Signs out every device |
 | `GET /v1/auth/google?next=/path` | Redirects to Google, then back to `/api/v1/auth/google/callback` |
+
+## Deploying
+
+The API and Postgres run on **Render** (`render.yaml`), the site on **Vercel**. Both in Singapore, the closest region to India. Do the steps in this order; use Razorpay **test** keys until everything works.
+
+### 1. Before you start
+
+- A domain for the site, e.g. `your-site.example`, and one for photos, e.g. `cdn.your-site.example`.
+- **Cloudflare R2:** a bucket, an API token with read/write on it, and the bucket connected to the photo domain (bucket → Settings → Custom domains). Add the CORS rule from [Photo uploads](#photo-uploads) with your site's origin.
+- **SMTP** from any email provider (Resend, Postmark, Brevo, Amazon SES, …), as an `smtps://` URL.
+- **Razorpay** test keys and a webhook secret you make up.
+
+### 2. API and database on Render
+
+1. Render → **New → Blueprint** → this repository. Render creates `wedding-db` and `wedding-api` from `render.yaml`.
+2. Fill in the values it asks for. `FRONTEND_URL` is the site's final address (`https://your-site.example`). If you don't know it yet, use the Vercel address and change it in step 5.
+3. The first deploy builds, runs the migrations (`preDeployCommand`), and goes live only when `/health` reports the database as up. Open `https://wedding-api.onrender.com/health` (your service's address) to check.
+
+The API refuses to start in production without SMTP, R2 and all three Razorpay values, and the deploy log names whatever is missing.
+
+### 3. Seed the designs and the admin user
+
+Designs come from the frontend's manifests, so the seed runs from your machine, where both repos sit side by side:
+
+1. Render → `wedding-db` → **Access Control**: add your current IP.
+2. Copy the database's **External** connection string, then, in this repo:
+
+   ```sh
+   DATABASE_URL="<external connection string>" \
+   ADMIN_EMAIL="you@your-site.example" ADMIN_PASSWORD="<a long password>" \
+   R2_ACCOUNT_ID=… R2_ACCESS_KEY_ID=… R2_SECRET_ACCESS_KEY=… R2_BUCKET=… \
+   pnpm db:seed
+   ```
+
+   With the R2 values set, catalog thumbnails are uploaded too.
+3. Remove your IP from the access list again (the next Blueprint sync also resets it).
+
+Repeat this whenever a design is added or its price changes, until the admin dashboard exists.
+
+### 4. Site on Vercel
+
+Import the `Wedding-Card` repo and set these (Production) environment variables before the first build, since the `/api` rewrite is fixed at build time:
+
+| Variable | Value |
+|---|---|
+| `API_URL` | `https://wedding-api.onrender.com` (your Render address, no trailing slash) |
+| `NEXT_PUBLIC_SITE_URL` | `https://your-site.example` |
+| `NEXT_PUBLIC_CDN_URL` | `https://cdn.your-site.example` |
+
+Then add your domain under the project's **Domains**.
+
+### 5. Connect the pieces
+
+- **Render:** set `FRONTEND_URL` to the final site address if it changed.
+- **Razorpay** → Webhooks → `https://wedding-api.onrender.com/v1/webhooks/razorpay` (straight to the API), secret = `RAZORPAY_WEBHOOK_SECRET`, events `payment.captured` and `order.paid`. Turn on **automatic capture**.
+- **Google sign-in (optional):** authorised redirect URI `https://your-site.example/api/v1/auth/google/callback`.
+
+### 6. Check the client IP
+
+Rate limits key on the visitor's IP, which reaches the API through Vercel and Render's proxy (`TRUST_PROXY=2`). Once:
+
+1. Sign in on the live site.
+2. Render → `wedding-api` → **Logs**, find the `POST /v1/auth/login` line and compare its `ip` with your public IP (search "what is my IP").
+
+If it matches, you're done. If it shows another address, and a friend on another network gets the same one, Vercel isn't forwarding visitors' IPs on the `/api` rewrite, and all visitors share one rate limit. Fix that before launch: forward the visitor's address explicitly from the site to the API.
+
+Direct calls to the `onrender.com` address skip Vercel, so a caller there can choose the IP the rate limiter sees. Rate limits are a brake, not a lock, so this is acceptable for now.
+
+### 7. Go live
+
+Switch to Razorpay **live** keys and a live webhook (Razorpay activates live mode after reviewing the site, which needs the legal pages). Make one real purchase and refund it.
+
+## Backups
+
+Render Postgres on a paid instance (as in `render.yaml`) keeps continuous backups:
+
+- **Point-in-time recovery:** restore to any moment in the last 3 days (Hobby workspace) or 7 days (Pro and up), except the last 10 minutes. A restore creates a **new** database, so you can inspect it, then point `DATABASE_URL` at it.
+- **Logical exports:** on-demand dumps from `wedding-db` → **Recovery**, kept for 7 days.
+
+The routine:
+
+- **Before any deploy with a migration** that changes or removes data, create a logical export.
+- **Monthly**, download a logical export and keep it somewhere outside Render (a private bucket or drive). Render deletes all backups along with a deleted database, so an off-Render copy is the only protection against that.
+- **Once, before launch**, rehearse a restore: point-in-time restore to a new instance, check that orders and invitations are there, then delete it.
+
+Photos in R2 aren't covered by these backups. Invitations keep working from the database alone, but customers' photos can't be recovered if the bucket is deleted, so protect the bucket and its API token.

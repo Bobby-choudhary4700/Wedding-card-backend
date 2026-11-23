@@ -117,6 +117,7 @@ Before you present backend work, run `pnpm typecheck && pnpm lint && pnpm test`,
 - Structured data goes through `<JsonLd>` (`@/components/seo/json-ld`), which escapes `<`.
 - `/dashboard/*` and `/login`-style pages are `noindex`. Published invites (`/i/[slug]`) are `noindex` by default.
 - Template components must render correctly from their `defaultData` alone, because the catalog preview uses it.
+- **Legal pages** (`/terms`, `/privacy`, `/refund-policy`, `/shipping-policy`, `/contact`) take every business detail and the refund window from `@/config/legal`. Never hard-code a business name, address or contact in a page. While `legalConfig.isPlaceholder` is true they show a draft notice, are `noindex` and stay out of the sitemap. If a feature changes what data we collect (analytics, RSVPs, new cookies) or what we promise, update the Privacy Policy or Terms in the same change.
 - **Errors and 404s:** `app/(site)/not-found.tsx` and `app/(site)/error.tsx` keep the site header; `app/not-found.tsx` (unmatched URLs), `app/error.tsx` (app/(bare) pages) and `app/global-error.tsx` don't. `/i/[slug]` has its own guest-facing not-found. Error props are `{ error: unknown, retry }` in Next 16 (not `reset`). Server data loaders should **throw** on API failures and return null only for a real 404, so guests see "didn't load, try again" during an outage, not "not found".
 
 **Both**

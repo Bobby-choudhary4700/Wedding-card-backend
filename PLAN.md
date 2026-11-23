@@ -31,7 +31,7 @@ These defaults are what the plan is built on. Change any of them before the phas
 | 5 | Currency | INR only | Phase 4 |
 | 6 | Google login | Yes, alongside email/password | Phase 1 |
 | 7 | Email provider | SMTP through Nodemailer (provider can be swapped) | Phase 1 |
-| 8 | Hosting | Frontend on Vercel; backend + Postgres on Railway/Render/VPS (decide in Phase 7) | Phase 7 |
+| 8 | Hosting | **Decided:** frontend on Vercel, backend + Postgres on Render (Singapore) | Phase 7 |
 
 ---
 
@@ -410,18 +410,23 @@ Each phase ends with something working that can be demoed. Tick tasks off as the
 - [x] Structured logging (`AppLogger`: JSON in production, request id on every line, secrets masked), `X-Request-Id` on every response, one access-log line per request (no query strings); Helmet; CORS allows only `FRONTEND_URL`
 - [x] Hourly maintenance job (`@nestjs/schedule`): deletes uploads unconfirmed after 1 hour, photos older than 24 hours that none of the owner's invitations reference, expired sessions and spent email links
 - [x] Tests: 10 e2e (request ids incl. after body parsing, Helmet and CORS headers, every cleanup rule, session/token cleanup) and 5 unit (logger, `LOG_FORMAT`)
-- [ ] Backup plan for Postgres
-- [ ] Deployment: choose hosts, set production env vars, switch Razorpay to live keys, register the webhook URL, add the R2 custom domain
-- [ ] Legal pages: Terms, Privacy, Refund policy (Razorpay requires these)
+- [x] Backup plan for Postgres: Render point-in-time recovery (paid instance), a logical export before risky migrations, a monthly off-Render copy, one restore rehearsal before launch (backend README → "Backups")
+- [x] Deployment setup: `render.yaml` Blueprint (API + Postgres, migrations before each deploy, `/health` check), `vercel.json` (Singapore), step-by-step guide in the backend README → "Deploying"
+- [ ] **Your step:** deploy (Render Blueprint, seed, Vercel, Razorpay webhook, R2 domain), check the client IP in the logs, then switch Razorpay to live keys
+- [x] Legal pages drafted: Terms, Privacy, Cancellation & Refund, Shipping & Delivery, Contact (all five are on Razorpay's website checklist); linked from the footer, signup and checkout
+- [ ] **Your step:** replace the placeholders in the frontend's `src/config/legal.ts`, have the pages reviewed by a lawyer, then set `isPlaceholder: false` (removes the draft notice, allows indexing, adds them to the sitemap)
 
 > **Notes:**
 > - **No `loading.tsx` or toasts.** Every dashboard and editor page already streams its data behind a `<Suspense>` fallback, and every action already shows its result or error inline (forms, checkout, autosave status, uploads, publish dialog), so a toast library would add client JS with nothing to call it. Add one when a flow needs feedback away from where the user acted.
 > - "Unused" photos are found by searching all of the owner's invitations for any string ending with the photo's storage key, not by walking the schema, so a schema change or a new CDN domain can't make photos that are in use look unused. A row is deleted only after its file is, so a failed R2 delete is retried next hour.
 > - The e2e suite uses the development database, so its cleanup tests are scoped to test users (`MediaService.cleanUp({ userId })`).
+> - **Render:** the Blueprint uses the smallest paid plans. Free web services can't run `preDeployCommand` and sleep when idle, and free Postgres has no backups. The seed runs from a laptop (it reads the frontend's manifests), with the developer's IP allowed on the database for the duration. `TRUST_PROXY=2` assumes Vercel forwards the visitor's IP on the `/api` rewrite, which isn't documented; the guide has a check. Direct calls to the `onrender.com` address can choose the IP the rate limiter sees.
+> - **Legal pages promise:** a full refund within 7 days if the invitation was never published, and for technical failures or duplicate charges; account deletion within 30 days on request. Until Phase 8 both are manual (Razorpay dashboard, and a database change), so keep the volume in mind.
 
 ### Phase 8 — Admin dashboard (later)
 - [ ] Admin template CRUD (upload thumbnails, edit schema/defaultData, activate/deactivate, set price)
 - [ ] Orders list + refunds, users list, revenue summary
+- [ ] Refund flow that also removes the invitation (Refund Policy promises this), and account deletion (Privacy Policy promises it within 30 days); orders currently block deleting a user
 
 ---
 
