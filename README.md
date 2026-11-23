@@ -72,9 +72,9 @@ The app refuses to start if a required environment variable is missing or invali
 src/
   main.ts                 bootstrap (reads PORT)
   app.module.ts           root module
-  app.setup.ts            global HTTP setup: /v1 versioning, Zod validation, error format, CORS
+  app.setup.ts            global HTTP setup: logger, request ids, Helmet, /v1 versioning, Zod validation, error format, CORS
   config/env.schema.ts    every env var, validated at startup
-  common/filters/         the error-format filter
+  common/                 error-format filter, AppLogger, request-id middleware
   prisma/                 global PrismaService (pg driver adapter)
   modules/<feature>/      one folder per feature (health, then auth, templates, orders, …)
   generated/prisma/       generated Prisma client (git-ignored)
@@ -91,6 +91,23 @@ test/                     e2e tests
 - Errors always look like `{ "error": { "code": "NOT_FOUND", "message": "…", "details"?: … } }`.
 - Request bodies are validated with Zod. Invalid input returns `400` with `code: "VALIDATION_ERROR"` and a `details` list of `{ path, message }`.
 - Every route requires sign-in unless it's marked `@Public()`. The session lives in two httpOnly cookies: `access_token` (15-minute JWT) and `refresh_token` (30-day opaque token that rotates on each refresh).
+
+## Logs and request ids
+
+- Every response carries an `X-Request-Id` header (a well-formed id from an upstream proxy is kept). Log lines written while handling a request include it, so one id finds everything that happened.
+- Each request is logged once when it finishes: method, path (never the query string, which can carry tokens), status, duration, IP and user id. Health checks log at debug level.
+- `LOG_FORMAT=json` (the production default) writes one JSON object per line; `text` is the readable local format. Values under keys such as `password`, `token` and `cookie` are masked.
+- Security headers come from Helmet. CORS allows only `FRONTEND_URL` (the browser normally goes through the site's `/api` rewrite and doesn't need CORS at all).
+
+## Scheduled maintenance
+
+`MaintenanceService` runs every hour in each API instance (every step is idempotent, so several instances are fine):
+
+- deletes uploads never confirmed within an hour,
+- deletes photos older than 24 hours that none of the owner's invitations reference any more (this also frees slots under the 60-photo limit),
+- deletes expired sessions and used or expired email links.
+
+It doesn't run when `NODE_ENV=test`.
 
 ## Templates
 

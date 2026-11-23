@@ -21,9 +21,12 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { signUploadToken, verifyUploadToken } from './local-upload-token.js';
 import {
+  CLEANUP_PAGE_SIZE,
   IMAGE_TYPES,
   LOCAL_FILES_PATH,
   MAX_MEDIA_PER_INVITATION,
+  UNCONFIRMED_MEDIA_TTL_MS,
+  UNUSED_MEDIA_GRACE_MS,
   UPLOAD_URL_TTL_SECONDS,
   type ImageType,
 } from './media.constants.js';
@@ -186,6 +189,128 @@ export class MediaService {
     const media = await this.ownMedia(userId, mediaId);
     await this.deleteStored(media.key);
     await this.prisma.media.delete({ where: { id: media.id } });
+  }
+
+  // ── Cleanup (run by the scheduled maintenance job) ───────────────────
+
+  /**
+   * Deletes photos that can never be shown:
+   *   - uploads that were never confirmed (the browser gave up or failed), and
+   *   - confirmed photos, older than a grace period, that none of the owner's
+   *     invitations reference any more (replaced or removed in the editor).
+   *
+   * "Referenced" means some string anywhere in one of the owner's invitations
+   * ends with the photo's storage key. That deliberately ignores the template
+   * schema and the public URL's domain, so a schema change or a new CDN
+   * domain can never make photos that are in use look unused.
+   *
+   * It also frees slots under the per-invitation photo limit, which counts
+   * every stored photo. Pass `userId` to clean up one account only.
+   */
+  async cleanUp(
+    options: { now?: Date; userId?: string } = {},
+  ): Promise<{ unconfirmed: number; unused: number }> {
+    if (this.mode === 'disabled') return { unconfirmed: 0, unused: 0 };
+    const now = options.now ?? new Date();
+    const owner = options.userId ? { userId: options.userId } : {};
+    const unconfirmed = await this.purgeEach(
+      { ...owner, confirmedAt: null },
+      new Date(now.getTime() - UNCONFIRMED_MEDIA_TTL_MS),
+      (page) => Promise.resolve(page),
+    );
+
+    const referencedByUser = new Map<string, string[]>();
+    const unused = await this.purgeEach(
+      { ...owner, confirmedAt: { not: null } },
+      new Date(now.getTime() - UNUSED_MEDIA_GRACE_MS),
+      async (page) => {
+        const stale: typeof page = [];
+        for (const media of page) {
+          let strings = referencedByUser.get(media.userId);
+          if (!strings) {
+            strings = await this.stringsInInvitations(media.userId);
+            referencedByUser.set(media.userId, strings);
+          }
+          if (!strings.some((s) => s.endsWith(media.key))) stale.push(media);
+        }
+        return stale;
+      },
+    );
+    return { unconfirmed, unused };
+  }
+
+  /**
+   * Walks every matching row created before `before`, in id order (so rows
+   * kept in one page never block later pages), and deletes the ones `pick`
+   * returns. Returns how many were deleted.
+   */
+  private async purgeEach(
+    where: { userId?: string; confirmedAt: null | { not: null } },
+    before: Date,
+    pick: (
+      page: { id: string; key: string; userId: string }[],
+    ) => Promise<{ id: string; key: string; userId: string }[]>,
+  ): Promise<number> {
+    let deleted = 0;
+    let after: string | undefined;
+    for (;;) {
+      const page = await this.prisma.media.findMany({
+        where: {
+          ...where,
+          createdAt: { lt: before },
+          ...(after && { id: { gt: after } }),
+        },
+        select: { id: true, key: true, userId: true },
+        orderBy: { id: 'asc' },
+        take: CLEANUP_PAGE_SIZE,
+      });
+      if (page.length === 0) return deleted;
+      after = page[page.length - 1].id;
+
+      const doomed = await pick(page);
+      const removed: string[] = [];
+      for (const media of doomed) {
+        // Keep the row if the file couldn't be deleted, so the next run retries it.
+        if (await this.tryDeleteStored(media.key)) removed.push(media.id);
+      }
+      if (removed.length > 0) {
+        const result = await this.prisma.media.deleteMany({
+          where: { id: { in: removed } },
+        });
+        deleted += result.count;
+      }
+      if (page.length < CLEANUP_PAGE_SIZE) return deleted;
+    }
+  }
+
+  /** Every string value in all of a user's invitations. */
+  private async stringsInInvitations(userId: string): Promise<string[]> {
+    const invitations = await this.prisma.invitation.findMany({
+      where: { userId },
+      select: { data: true },
+    });
+    const strings: string[] = [];
+    const walk = (value: unknown): void => {
+      if (typeof value === 'string') strings.push(value);
+      else if (Array.isArray(value)) value.forEach(walk);
+      else if (value !== null && typeof value === 'object')
+        Object.values(value).forEach(walk);
+    };
+    invitations.forEach((inv) => walk(inv.data));
+    return strings;
+  }
+
+  private async tryDeleteStored(key: string): Promise<boolean> {
+    try {
+      if (this.mode === 'r2') await this.storage.deleteObject(key);
+      else await rm(this.localPath(key), { force: true });
+      return true;
+    } catch (error) {
+      this.logger.warn(
+        `Could not delete stored photo ${key}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return false;
+    }
   }
 
   // ── Development (local disk) ─────────────────────────────────────────

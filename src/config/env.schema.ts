@@ -26,6 +26,11 @@ export const envSchema = z
      * "loopback" fits local dev, where Next and Nest run on the same machine.
      */
     TRUST_PROXY: z.string().default('loopback'),
+    /** `json` (one object per line, for log collectors) or `text` (readable). Defaults to json in production. */
+    LOG_FORMAT: z.preprocess(
+      blankToUndefined,
+      z.enum(['json', 'text']).optional(),
+    ),
 
     DATABASE_URL: z
       .string()
@@ -146,6 +151,8 @@ export const envSchema = z
   .transform((env) => ({
     ...env,
     COOKIE_SECURE: env.COOKIE_SECURE ?? env.NODE_ENV === 'production',
+    LOG_FORMAT:
+      env.LOG_FORMAT ?? (env.NODE_ENV === 'production' ? 'json' : 'text'),
   }));
 
 export type Env = z.infer<typeof envSchema>;

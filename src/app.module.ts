@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { validateEnv } from './config/env.schema.js';
 import { AuthModule } from './modules/auth/auth.module.js';
@@ -11,6 +12,7 @@ import { StorageModule } from './modules/storage/storage.module.js';
 import { TemplatesModule } from './modules/templates/templates.module.js';
 import { InvitationsModule } from './modules/invitations/invitations.module.js';
 import { OrdersModule } from './modules/orders/orders.module.js';
+import { MaintenanceModule } from './modules/maintenance/maintenance.module.js';
 import { MediaModule } from './modules/media/media.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
@@ -27,6 +29,9 @@ import { PrismaModule } from './prisma/prisma.module.js';
     ThrottlerModule.forRoot({
       throttlers: [{ name: 'default', ttl: 60_000, limit: 300 }],
     }),
+    // Cron jobs (see MaintenanceModule). They run in every API instance;
+    // the jobs are idempotent, so that's safe.
+    ScheduleModule.forRoot(),
     PrismaModule,
     MailModule,
     UsersModule,
@@ -37,6 +42,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     InvitationsModule,
     OrdersModule,
     MediaModule,
+    MaintenanceModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

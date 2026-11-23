@@ -8,8 +8,11 @@ import type { Env } from './config/env.schema.js';
 
 async function bootstrap(): Promise<void> {
   // rawBody: Razorpay webhook signatures are computed over the exact bytes received.
+  // bufferLogs: startup lines wait until configureApp() installs AppLogger,
+  // so they come out in the configured format too.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true,
+    bufferLogs: true,
   });
   configureApp(app);
 

@@ -275,6 +275,7 @@ NODE_ENV=development
 PORT=4000
 FRONTEND_URL=http://localhost:3000
 TRUST_PROXY=loopback
+LOG_FORMAT=                 # json | text (empty = json in production)
 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/wedding
 JWT_ACCESS_SECRET=          # ≥ 32 random chars (refresh tokens are opaque, so no refresh secret)
 JWT_ACCESS_TTL_SECONDS=900
@@ -404,13 +405,19 @@ Each phase ends with something working that can be demoed. Tick tasks off as the
 
 > **Notes:** The guest page isn't cached (it's rendered per request) to keep edits instant. If traffic ever needs it, switch to `'use cache'` with a per-invite tag, invalidated after each save. Found and fixed during testing: changing the link bumped the invitation's version, so the editor's next autosave was refused as "changed in another tab". The dialog now hands the new version back to autosave.
 
-### Phase 7 — Hardening & launch
-- [ ] Error and 404 pages, loading states, toasts
-- [ ] Structured logging, request IDs; Helmet; CORS locked to the frontend
-- [ ] Cron job to clean up unconfirmed media, and photos no longer referenced by any invitation
+### Phase 7 — Hardening & launch (in progress)
+- [x] Error and 404 pages: a site 404 (with header) and a bare one for unmatched URLs, a guest-facing "invitation isn't available" page, error pages with **Try again** and a reference code, and `global-error`
+- [x] Structured logging (`AppLogger`: JSON in production, request id on every line, secrets masked), `X-Request-Id` on every response, one access-log line per request (no query strings); Helmet; CORS allows only `FRONTEND_URL`
+- [x] Hourly maintenance job (`@nestjs/schedule`): deletes uploads unconfirmed after 1 hour, photos older than 24 hours that none of the owner's invitations reference, expired sessions and spent email links
+- [x] Tests: 10 e2e (request ids incl. after body parsing, Helmet and CORS headers, every cleanup rule, session/token cleanup) and 5 unit (logger, `LOG_FORMAT`)
 - [ ] Backup plan for Postgres
 - [ ] Deployment: choose hosts, set production env vars, switch Razorpay to live keys, register the webhook URL, add the R2 custom domain
 - [ ] Legal pages: Terms, Privacy, Refund policy (Razorpay requires these)
+
+> **Notes:**
+> - **No `loading.tsx` or toasts.** Every dashboard and editor page already streams its data behind a `<Suspense>` fallback, and every action already shows its result or error inline (forms, checkout, autosave status, uploads, publish dialog), so a toast library would add client JS with nothing to call it. Add one when a flow needs feedback away from where the user acted.
+> - "Unused" photos are found by searching all of the owner's invitations for any string ending with the photo's storage key, not by walking the schema, so a schema change or a new CDN domain can't make photos that are in use look unused. A row is deleted only after its file is, so a failed R2 delete is retried next hour.
+> - The e2e suite uses the development database, so its cleanup tests are scoped to test users (`MediaService.cleanUp({ userId })`).
 
 ### Phase 8 — Admin dashboard (later)
 - [ ] Admin template CRUD (upload thumbnails, edit schema/defaultData, activate/deactivate, set price)

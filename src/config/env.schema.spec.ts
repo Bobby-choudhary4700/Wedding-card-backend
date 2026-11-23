@@ -41,6 +41,16 @@ describe('validateEnv', () => {
     );
   });
 
+  it('defaults LOG_FORMAT to text, json in production, and accepts an override', () => {
+    expect(validateEnv(valid).LOG_FORMAT).toBe('text');
+    expect(validateEnv({ ...valid, LOG_FORMAT: 'json' }).LOG_FORMAT).toBe(
+      'json',
+    );
+    expect(() => validateEnv({ ...valid, LOG_FORMAT: 'xml' })).toThrow(
+      /LOG_FORMAT/,
+    );
+  });
+
   it('treats blank optional values as unset', () => {
     const env = validateEnv({ ...valid, SMTP_URL: '', COOKIE_SECURE: '' });
     expect(env.SMTP_URL).toBeUndefined();

@@ -96,13 +96,15 @@ Before you present backend work, run `pnpm typecheck && pnpm lint && pnpm test`,
 ## Conventions
 
 **Backend**
-- One feature module per domain under `src/modules/<name>/`: `health`, `auth`, `users`, `templates`, `orders`, `payments`, `invitations`, `media`, `mail`. Cross-cutting code goes in `src/common/`, config in `src/config/`, and Prisma in `src/prisma/`.
+- One feature module per domain under `src/modules/<name>/`: `health`, `auth`, `users`, `templates`, `orders`, `payments`, `invitations`, `media`, `mail`, `maintenance` (scheduled jobs). Cross-cutting code goes in `src/common/`, config in `src/config/`, and Prisma in `src/prisma/`.
 - Controllers stay thin and services hold the logic. Inject the global `PrismaService`; don't create new Prisma clients.
 - Validate every input with a Zod schema on the parameter: `@Body({ schema: createXSchema })`, `@Query({ schema })`, `@Param('id', { schema })`. The global pipe (in `src/app.setup.ts`) turns failures into `VALIDATION_ERROR`. `z.object` strips unknown keys; use `z.strictObject` to reject them instead. Put schemas next to the module in `<name>.schemas.ts`, and export the inferred types.
 - **Error format** (`src/common/filters/all-exceptions.filter.ts`): `{ "error": { "code", "message", "details"? } }`. Throw Nest HTTP exceptions; set a specific code with `new ConflictException({ code: 'SLUG_TAKEN', message })`. Unknown errors become a generic 500 and are only logged.
 - Add any new env var to `src/config/env.schema.ts` **and** `.env.example`. Read config with `ConfigService<Env, true>` and `.get('X', { infer: true })`; never read `process.env` directly.
 - Routes are URI-versioned (`/v1/...`, default version 1). `src/app.setup.ts` holds the global HTTP setup and is shared with the e2e tests. Add new global setup there, not in `main.ts`.
 - Store money as integer **paise** (`priceInPaise`). Never use floats.
+- **Logging:** use Nest's `Logger` (`new Logger(MyService.name)`); `AppLogger` adds the request id and writes JSON in production. Pass data as a structured object after the message (`this.logger.log('Order paid', { orderId })`), never interpolated secrets. Keys like `password`, `token` and `cookie` are masked, but don't rely on it. Never log full URLs with query strings.
+- **Scheduled jobs** live in `MaintenanceService` (`@Cron`). They must be idempotent (every API instance runs them) and skip `NODE_ENV=test`. e2e tests share the development database, so never call a job unscoped from a test.
 - Schema changes go through `pnpm db:migrate` (versioned migrations). Never edit the database by hand.
 
 **Frontend**
@@ -115,6 +117,7 @@ Before you present backend work, run `pnpm typecheck && pnpm lint && pnpm test`,
 - Structured data goes through `<JsonLd>` (`@/components/seo/json-ld`), which escapes `<`.
 - `/dashboard/*` and `/login`-style pages are `noindex`. Published invites (`/i/[slug]`) are `noindex` by default.
 - Template components must render correctly from their `defaultData` alone, because the catalog preview uses it.
+- **Errors and 404s:** `app/(site)/not-found.tsx` and `app/(site)/error.tsx` keep the site header; `app/not-found.tsx` (unmatched URLs), `app/error.tsx` (app/(bare) pages) and `app/global-error.tsx` don't. `/i/[slug]` has its own guest-facing not-found. Error props are `{ error: unknown, retry }` in Next 16 (not `reset`). Server data loaders should **throw** on API failures and return null only for a real 404, so guests see "didn't load, try again" during an outage, not "not found".
 
 **Both**
 - TypeScript `strict` mode and Prettier. Lint with ESLint in the frontend and oxlint in the backend.

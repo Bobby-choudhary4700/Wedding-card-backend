@@ -6,7 +6,10 @@ import {
 import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
+import { AppLogger } from './common/app-logger.js';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
+import { requestContextMiddleware } from './common/request-context.js';
 import type { Env } from './config/env.schema.js';
 
 /**
@@ -16,11 +19,20 @@ import type { Env } from './config/env.schema.js';
 export function configureApp(app: NestExpressApplication): void {
   const config = app.get<ConfigService<Env, true>>(ConfigService);
 
+  const nodeEnv = config.get('NODE_ENV', { infer: true });
+  app.useLogger(new AppLogger(config.get('LOG_FORMAT', { infer: true })));
+
   // So req.ip is the real client behind the Next.js rewrite or a load balancer.
   app.set(
     'trust proxy',
     parseTrustProxy(config.get('TRUST_PROXY', { infer: true })),
   );
+  // First, so every later step (and every log line) has the request id.
+  app.use(requestContextMiddleware({ accessLog: nodeEnv !== 'test' }));
+  // Security headers. The API only returns JSON, redirects and (in
+  // development) photos fetched through the same-origin /api rewrite, so the
+  // strict defaults fit as they are.
+  app.use(helmet());
   app.use(cookieParser());
   // Editor saves can exceed express's 100 kB default. The service caps content at 200 kB.
   app.useBodyParser('json', { limit: '256kb' });
@@ -50,11 +62,13 @@ export function configureApp(app: NestExpressApplication): void {
 
   app.useGlobalFilters(new AllExceptionsFilter());
 
-  // The browser normally reaches the API through the Next.js /api rewrite
-  // (same origin). CORS only matters for direct calls in local development.
+  // The browser reaches the API through the Next.js /api rewrite (same
+  // origin), so CORS is only a fallback. It allows the frontend's origin and
+  // nothing else.
   app.enableCors({
     origin: config.get('FRONTEND_URL', { infer: true }),
     credentials: true,
+    exposedHeaders: ['X-Request-Id'],
   });
 
   app.enableShutdownHooks();
