@@ -2,9 +2,9 @@
 
 > **This repo: Wedding-card-backend — the NestJS API.** Its sibling is `../Wedding-Card`.
 
-Guidance for Claude Code in this project. The full product and build plan is in [PLAN.md](PLAN.md). Read it before starting a new phase, and tick off tasks there when you finish them.
+Guidance for Claude Code in this project. **Starting a new chat? Read [HANDOFF.md](HANDOFF.md) first:** it says where things stand, what's open, and what's already decided. The full product and build plan is in [PLAN.md](PLAN.md). Read it before starting a new phase, and tick off tasks there when you finish them. Update HANDOFF.md at the end of each working session.
 
-**CLAUDE.md and PLAN.md are copied in both repos.** When you change one, make the same change in the sibling repo, except for the repo line above and the Commands section.
+**CLAUDE.md, PLAN.md and HANDOFF.md are copied in both repos.** When you change one, make the same change in the sibling repo, except for the repo line above and the Commands section of CLAUDE.md.
 
 ## What we are building
 

@@ -4,6 +4,8 @@ _Last updated: 2026-11-23_
 
 > This file is copied in both repos (`Wedding-Card` and `Wedding-card-backend`). When you update one copy, update the other too.
 
+> **Status (2026-11-23):** phases 0–8 are built, tested and committed on the `phase-8-admin` branch of both repos. Not pushed and not deployed yet. **For the current state, open items and next steps, read [HANDOFF.md](HANDOFF.md) first.** What remains is in [§12](#12-whats-next).
+
 ## 1. Product summary
 
 A website that sells **editable online wedding invitation templates**. Couples pick a template, pay once through Razorpay, fill in their details (names, dates, events, photos, colours) in an editor with a live preview, and publish a hosted invitation page they can share with guests.
@@ -455,8 +457,8 @@ Each phase ends with something working that can be demoed. Tick tasks off as the
 
 ## 10. Testing strategy
 
-- **Backend:** unit tests for the auth service, payment signature checks and `schemaToZod`. e2e tests (Vitest + Supertest against a test database) for auth, the full order → verify → invitation path, and invitation ownership.
-- **Frontend:** component tests for the form generator. Playwright test for the main path: browse → buy → (Razorpay test mode) → edit → publish.
+- **Backend (done):** unit tests (106) for auth, signatures, `schemaToZod`, logging and more; e2e tests (93, Vitest + Supertest against the local database) for auth, templates, orders and webhooks, the editor and uploads, publishing, hardening and the admin API.
+- **Frontend (not done yet):** component tests for the form generator, and a Playwright test for the main path: browse → buy → (Razorpay stubbed or test mode) → edit → publish. So far each phase was checked with ad-hoc headless-Chrome scripts (see HANDOFF.md).
 - Use Razorpay **test mode** keys everywhere until launch.
 
 ## 11. Risks & notes
@@ -465,3 +467,22 @@ Each phase ends with something working that can be demoed. Tick tasks off as the
 - **Schema changes after launch:** if a template's schema changes, existing invitations still hold old data. Keep `schema.version` and write small migration functions, or only make additive changes.
 - **Image-heavy invites:** compress every image on the client, serve from the CDN, and lazy-load galleries.
 - **Razorpay account activation** needs live website and legal pages. Start that process early in Phase 7.
+
+---
+
+## 12. What's next
+
+The build plan is complete. The remaining work, in order (details in HANDOFF.md §5–§8):
+
+**Owner's steps**
+- [ ] Approve merging the phase branches into `main` and pushing both repos (Render deploys from `main`)
+- [ ] Razorpay test keys → one test payment → webhook (including refund events) → live keys after activation
+- [ ] Cloudflare R2 bucket, token, custom domain and CORS; SMTP provider
+- [ ] Deploy (backend README → "Deploying") and check the client IP in the Render logs
+- [ ] Real business details in `src/config/legal.ts`, a lawyer's review, then `isPlaceholder: false`
+- [ ] Look at both designs on a real phone
+
+**Engineering**
+- [ ] Fix the dev-only instant-navigation validation error on `/templates/royal-marigold/preview` (HANDOFF.md §6)
+- [ ] Frontend tests: Playwright smoke test of the main path; component tests for the form generator
+- [ ] Optional, if wanted: RSVP form and list, more designs, partial refunds, role changes in the admin, self-service account deletion
