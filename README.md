@@ -141,6 +141,16 @@ Photos go straight from the browser to storage: `POST /v1/media/uploads` gives a
 | `DELETE /v1/media/:id` | Deletes the file |
 | `PATCH /v1/invitations/:id` | Editor autosave: `{ title?, data?, baseUpdatedAt? }` |
 
+## Publishing
+
+| Method & path | Notes |
+|---|---|
+| `GET /v1/invitations/slug-available?slug=` | Is this link free (and well-formed)? |
+| `PATCH /v1/invitations/:id/slug` | `{ slug }` → 409 `SLUG_TAKEN` if someone has it |
+| `POST /v1/invitations/:id/publish` | `{ allowIndex? }`. 400 `VALIDATION_ERROR` lists the missing required fields |
+| `POST /v1/invitations/:id/unpublish` | Back to draft; the link stops working |
+| `GET /v1/public/invitations/:slug` | Public: the published content, for `/i/<slug>` on the site |
+
 ## Auth endpoints
 
 | Method & path | Notes |

@@ -31,7 +31,7 @@ These are **two independent git repos**, each versioned on its own. Run git comm
 | Forms / validation | React Hook Form + Zod 4 | **Zod 4** via Nest's `StandardSchemaValidationPipe` (no class-validator) |
 | Data | TanStack Query (client), `fetch` in server components | Prisma **7.10.1** ORM + PostgreSQL |
 | Storage | uploads straight to R2 via presigned URL | Cloudflare R2 (S3 API, `@aws-sdk/client-s3`) |
-| Payments | Razorpay Checkout.js | Razorpay Node SDK + webhooks |
+| Payments | Razorpay Checkout.js | Razorpay REST API via `fetch` (no SDK) + webhooks |
 | Tests | (Playwright later) | Vitest + Supertest |
 
 - Package manager: **pnpm 11** in both repos. Node ≥ 20.19.
@@ -146,6 +146,13 @@ Full design: PLAN.md §4.2.
 - Autosave lives in `use-autosave.ts`: debounced, one request in flight, sends `baseUpdatedAt`.
 - Photos: `uploadPhoto()` (`@/lib/api/upload`) compresses, then requests an upload URL, PUTs the file and confirms. Backend storage is `MediaService` (R2, or the local-disk driver in development). Invitation data may only reference `MediaService.allowedImagePrefixes(userId)`.
 - The React compiler lint rules are on: don't read or write refs during render, don't create components during render, and keep state updaters pure.
+
+## Publishing in code
+
+- Public invitations live at `/i/[slug]` (app/(bare)), read via `getPublicInvitation()` (`@/lib/api/public-invitation`, no-store plus React `cache`), rendered with `TemplateRenderer`. The page is `noindex` unless `allowIndex`.
+- Link-preview text comes from the design's manifest `share` patterns, filled by `shareText()` / `fillPattern()` (`@/lib/share`). Placeholders must name top-level text, date, time or select fields (`templates:check` enforces this).
+- The publish dialog (`components/editor/publish-dialog.tsx`) calls `settle()` before publishing, and `rebase(updatedAt)` after every change it makes. Anything else that modifies an invitation while the editor is open must do the same, or autosave will report a conflict.
+- A PUBLISHED invitation is validated in publish mode on every save (backend `InvitationsService.update`).
 
 ## Payments in code
 

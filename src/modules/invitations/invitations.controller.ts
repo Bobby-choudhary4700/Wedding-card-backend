@@ -1,11 +1,23 @@
-import { Body, Controller, Get, Param, Patch } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { z } from 'zod';
 import type { AuthUser } from '../auth/auth.types.js';
-import { CurrentUser } from '../auth/decorators/auth.decorators.js';
+import { CurrentUser, Public } from '../auth/decorators/auth.decorators.js';
 import {
   InvitationsService,
   type InvitationDetail,
   type InvitationSummary,
+  type PublicInvitation,
 } from './invitations.service.js';
 
 const idParam = z.string().regex(/^[a-z0-9]{10,40}$/);
@@ -26,6 +38,12 @@ const updateSchema = z
     message: 'Nothing to update',
   });
 
+const slugQuery = z.object({
+  slug: z.string().trim().toLowerCase().max(80),
+});
+const slugBody = z.object({ slug: z.string().trim().toLowerCase().max(80) });
+const publishBody = z.object({ allowIndex: z.boolean().optional() });
+
 /** The signed-in customer's own invitations. */
 @Controller('invitations')
 export class InvitationsController {
@@ -34,6 +52,15 @@ export class InvitationsController {
   @Get()
   list(@CurrentUser() user: AuthUser): Promise<InvitationSummary[]> {
     return this.invitations.listForUser(user.id);
+  }
+
+  // Declared before ':id', so "slug-available" isn't read as an id.
+  @Get('slug-available')
+  slugAvailable(
+    @CurrentUser() user: AuthUser,
+    @Query({ schema: slugQuery }) query: z.infer<typeof slugQuery>,
+  ) {
+    return this.invitations.slugAvailability(user.id, query.slug);
   }
 
   @Get(':id')
@@ -52,5 +79,49 @@ export class InvitationsController {
     @Body({ schema: updateSchema }) body: z.infer<typeof updateSchema>,
   ): Promise<InvitationDetail> {
     return this.invitations.update(user.id, id, body);
+  }
+
+  @Patch(':id/slug')
+  setSlug(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: idParam }) id: string,
+    @Body({ schema: slugBody }) body: z.infer<typeof slugBody>,
+  ): Promise<InvitationDetail> {
+    return this.invitations.setSlug(user.id, id, body.slug);
+  }
+
+  @Post(':id/publish')
+  @HttpCode(HttpStatus.OK)
+  publish(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: idParam }) id: string,
+    @Body({ schema: publishBody }) body: z.infer<typeof publishBody>,
+  ): Promise<InvitationDetail> {
+    return this.invitations.publish(user.id, id, body);
+  }
+
+  @Post(':id/unpublish')
+  @HttpCode(HttpStatus.OK)
+  unpublish(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: idParam }) id: string,
+  ): Promise<InvitationDetail> {
+    return this.invitations.unpublish(user.id, id);
+  }
+}
+
+/** Guests: read a published invitation by its link. */
+@Public()
+@Controller('public/invitations')
+export class PublicInvitationsController {
+  constructor(private readonly invitations: InvitationsService) {}
+
+  @Get(':slug')
+  // Customers expect edits to show up at once, so don't let anything cache it for long.
+  @Header('Cache-Control', 'public, max-age=0, must-revalidate')
+  get(
+    @Param('slug', { schema: z.string().max(80) }) slug: string,
+  ): Promise<PublicInvitation> {
+    return this.invitations.getPublic(slug.toLowerCase());
   }
 }

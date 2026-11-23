@@ -1,6 +1,6 @@
 # Online Wedding Invitations — Project Plan
 
-_Last updated: 2026-11-21_
+_Last updated: 2026-11-23_
 
 > This file is copied in both repos (`Wedding-Card` and `Wedding-card-backend`). When you update one copy, update the other too.
 
@@ -148,10 +148,11 @@ Field types for v1: `text`, `textarea`, `date`, `time`, `url`, `color`, `select`
 
 ### 4.4 Media (R2)
 
-- `POST /media/presign { invitationId, mimeType, size }` returns `{ uploadUrl, key }`. The signature covers Content-Type and Content-Length. Only `image/jpeg|png|webp` up to 5 MB are allowed.
-- The browser compresses and resizes the image (to WebP, longest side 2000 px), then PUTs it straight to R2.
-- `POST /media/confirm { key }` records a `Media` row. A later cleanup job deletes uploads that were never confirmed.
-- Key layout: `users/<userId>/invitations/<invitationId>/<uuid>.webp`. Template assets use `templates/<componentKey>/…`.
+- The browser compresses and resizes the image (to WebP, longest side 2000 px).
+- `POST /media/uploads { invitationId, contentType, size }` creates an unconfirmed `Media` row and returns its id and a presigned PUT URL. The signature covers Content-Type and Content-Length. Only `image/jpeg|png|webp` up to 5 MB are allowed.
+- The browser PUTs the file straight to R2.
+- `POST /media/:id/confirm` checks the file arrived at the declared size and sets `confirmedAt`. A later cleanup job deletes uploads that were never confirmed.
+- Key layout: `users/<userId>/invitations/<invitationId>/<mediaId>.<ext>`. Template assets use `templates/<componentKey>/…`.
 - Files are served from a public custom domain on the bucket (`NEXT_PUBLIC_CDN_URL`).
 
 ### 4.5 SEO
@@ -164,132 +165,22 @@ Field types for v1: `text`, `textarea`, `date`, `time`, `url`, `color`, `select`
 
 ---
 
-## 5. Data model (Prisma, first version)
+## 5. Data model
 
-> The source of truth is `prisma/schema.prisma` in the backend. Built so far: `User`, `Session` (with `previousTokenHash`/`rotatedAt` for race-safe rotation) and `VerificationToken` (with a `type` enum). The sketch below is the plan for the rest.
+> The source of truth is `prisma/schema.prisma` in the backend (its comments explain each field). This is a summary of what exists, not a second copy.
 
-```prisma
-enum Role { USER ADMIN }
-enum OrderStatus { CREATED PAID FAILED REFUNDED }
-enum InvitationStatus { DRAFT PUBLISHED }
+| Model | Purpose | Notes |
+|---|---|---|
+| `User` | An account | `role` (`USER`/`ADMIN`), optional `passwordHash` (Google-only accounts), `googleId`, `emailVerified` |
+| `Session` | One signed-in device | Hashed refresh secret, plus `previousTokenHash`/`rotatedAt` for race-safe rotation; `expiresAt`, `lastUsedAt` |
+| `VerificationToken` | Email-verify and password-reset links | `type` enum (`EMAIL_VERIFY`/`PASSWORD_RESET`), hashed, single-use (`usedAt`) |
+| `Template` | A design for sale | `slug`, `componentKey`, `category`, `priceInPaise`, `schema` + `schemaVersion`, `defaultData`, optional `share` patterns, `isActive`, `sortOrder`, R2 `thumbnailKey`/`previewImageKeys` |
+| `Order` | One purchase attempt | `amountInPaise` copied from the template, `status` (`CREATED`/`PAID`), unique `razorpayOrderId` and `razorpayPaymentId` |
+| `Invitation` | A customer's invitation, one per paid order | Unique `orderId` and `slug`, `data` JSON, `status` (`DRAFT`/`PUBLISHED`), `allowIndex`, `publishedAt` |
+| `Media` | An uploaded photo | Belongs to an invitation (cascade delete), unique storage `key`, `confirmedAt` set once the file arrives |
+| `WebhookEvent` | Razorpay deliveries already processed | Keyed by `X-Razorpay-Event-Id` |
 
-model User {
-  id            String    @id @default(cuid())
-  email         String    @unique
-  passwordHash  String?
-  name          String?
-  role          Role      @default(USER)
-  emailVerified DateTime?
-  googleId      String?   @unique
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  sessions      Session[]
-  orders        Order[]
-  invitations   Invitation[]
-  media         Media[]
-}
-
-model Session {
-  id               String   @id @default(cuid())
-  userId           String
-  refreshTokenHash String
-  userAgent        String?
-  ip               String?
-  expiresAt        DateTime
-  createdAt        DateTime @default(now())
-  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  @@index([userId])
-}
-
-model VerificationToken {      // email verification + password reset
-  id        String   @id @default(cuid())
-  userId    String
-  type      String   // "EMAIL_VERIFY" | "PASSWORD_RESET"
-  tokenHash String   @unique
-  expiresAt DateTime
-  usedAt    DateTime?
-}
-
-model Template {
-  id             String   @id @default(cuid())
-  slug           String   @unique
-  componentKey   String   @unique
-  name           String
-  description    String
-  category       String   // e.g. "hindu", "christian", "save-the-date", "minimal"
-  tags           String[]
-  priceInPaise   Int
-  thumbnailKey   String
-  previewImages  String[]
-  schema         Json
-  defaultData    Json
-  isActive       Boolean  @default(true)
-  sortOrder      Int      @default(0)
-  seoTitle       String?
-  seoDescription String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-  orders         Order[]
-  invitations    Invitation[]
-}
-
-model Order {
-  id                String      @id @default(cuid())
-  userId            String
-  templateId        String
-  amountInPaise     Int
-  currency          String      @default("INR")
-  status            OrderStatus @default(CREATED)
-  razorpayOrderId   String      @unique
-  razorpayPaymentId String?     @unique
-  createdAt         DateTime    @default(now())
-  paidAt            DateTime?
-  user              User        @relation(fields: [userId], references: [id])
-  template          Template    @relation(fields: [templateId], references: [id])
-  invitation        Invitation?
-}
-
-model Invitation {
-  id          String           @id @default(cuid())
-  userId      String
-  templateId  String
-  orderId     String           @unique
-  slug        String           @unique
-  title       String
-  data        Json
-  status      InvitationStatus @default(DRAFT)
-  allowIndex  Boolean          @default(false)
-  publishedAt DateTime?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-  user        User             @relation(fields: [userId], references: [id])
-  template    Template         @relation(fields: [templateId], references: [id])
-  order       Order            @relation(fields: [orderId], references: [id])
-  media       Media[]
-  @@index([userId])
-}
-
-model Media {
-  id           String      @id @default(cuid())
-  userId       String
-  invitationId String?
-  key          String      @unique
-  mimeType     String
-  sizeBytes    Int
-  confirmedAt  DateTime?
-  createdAt    DateTime    @default(now())
-  user         User        @relation(fields: [userId], references: [id])
-  invitation   Invitation? @relation(fields: [invitationId], references: [id])
-}
-
-model WebhookEvent {           // dedupe Razorpay webhooks
-  id         String   @id      // Razorpay event id
-  type       String
-  receivedAt DateTime @default(now())
-}
-```
-
-_Later: an `Rsvp` table (invitationId, guestName, phone, attending, guestCount, message)._
+_Later: `FAILED`/`REFUNDED` order statuses (with refunds, Phase 8), and an `Rsvp` table (invitationId, guestName, phone, attending, guestCount, message)._
 
 ---
 
@@ -334,7 +225,7 @@ All routes are prefixed `/v1`. 🔓 = public, 🔒 = logged in, 👑 = admin.
 | GET | `/invitations/:id` | 🔒 owner |
 | PATCH | `/invitations/:id` | 🔒 owner. `{ title?, data?, baseUpdatedAt? }`; draft validation, own photos only, ≤ 200 kB, 409 `STALE_INVITATION` if `baseUpdatedAt` is outdated |
 | PATCH | `/invitations/:id/slug` | 🔒 owner. Checks the slug is unique |
-| GET | `/invitations/slug-available?slug=` | 🔒 |
+| GET | `/invitations/slug-available?slug=` | 🔒 `{ slug, available, reason? }`; your own current link counts as available |
 | POST | `/invitations/:id/publish`, `/unpublish` | 🔒 owner |
 | GET | `/public/invitations/:slug` | 🔓 published only |
 
@@ -370,7 +261,7 @@ All routes are prefixed `/v1`. 🔓 = public, 🔒 = logged in, 👑 = admin.
 
 **Editor playground**
 - **Desktop:** a form panel on the left, built from the schema sections as an accordion, and a live preview on the right with a mobile/desktop toggle. **Mobile:** tabs to switch between Edit and Preview.
-- Autosave 1.5 seconds after the user stops typing (debounced `PATCH`), with a "Saved / Saving…" indicator.
+- Autosave 1.2 seconds after the user stops typing (debounced `PATCH`), with a "Saved / Saving…" indicator.
 - Image fields use compress → presign → upload → confirm, with a progress bar.
 - A Publish dialog lets the user pick a slug (with an availability check), then shows a copy-link button and WhatsApp share.
 
@@ -501,12 +392,17 @@ Each phase ends with something working that can be demoed. Tick tasks off as the
 
 > **Notes:** Removing a photo from an invitation doesn't delete the file yet; orphaned and unconfirmed uploads are cleaned up by the scheduled job in Phase 7. The editor's custom photo URL rule means customers can't hotlink external images or reuse another customer's photos.
 
-### Phase 6 — Publish & share
-- [ ] Slug availability check + update; publish/unpublish endpoints
-- [ ] `GET /public/invitations/:slug` (published only)
-- [ ] Frontend `/i/[slug]` page with per-invite OG image and title ("Priya & Rahul are getting married")
-- [ ] Publish dialog with copy link and WhatsApp share
-- [ ] _Optional:_ RSVP form + a list of RSVPs in the dashboard
+### Phase 6 — Publish & share ✅ (2026-11-21)
+- [x] Link (slug) availability check + change (3–60 chars, lowercase, single hyphens; 409 `SLUG_TAKEN`); publish (publish-mode validation, field errors) and unpublish; republishing keeps the first publish date
+- [x] Saving a published invitation uses publish-mode validation, so a live invitation never shows blanks
+- [x] `GET /public/invitations/:slug` (published only, nothing about the owner, `max-age=0`)
+- [x] Manifests gain an optional `share` block (`title`, `description`, `slug` patterns from field keys), validated by `templates:check` and stored in `Template.share` (migration `20261121040000_template_share`)
+- [x] Frontend `/i/[slug]` (rendered fresh on every visit, so edits show at once): title "Priya & Arjun are getting married", description from date and venue, `noindex` unless the couple opts in, per-invite OG image in the invitation's colour
+- [x] Publish dialog in the editor: suggested link from the names, live availability, search-engine opt-in, then share view (copy, WhatsApp, native share, open, unpublish); the invitation page in the dashboard shows the same share actions once live
+- [x] Tests: 8 e2e (availability, link changes and clashes, publish blocked on missing fields, public read without owner data, live edits stay complete, unpublish, ownership) and 1 unit; browser run of publish → guest view → live edit → unpublish (15 checks)
+- [ ] _Optional, not built:_ RSVP form + a list of RSVPs in the dashboard (the designs show an RSVP contact instead)
+
+> **Notes:** The guest page isn't cached (it's rendered per request) to keep edits instant. If traffic ever needs it, switch to `'use cache'` with a per-invite tag, invalidated after each save. Found and fixed during testing: changing the link bumped the invitation's version, so the editor's next autosave was refused as "changed in another tab". The dialog now hands the new version back to autosave.
 
 ### Phase 7 — Hardening & launch
 - [ ] Error and 404 pages, loading states, toasts

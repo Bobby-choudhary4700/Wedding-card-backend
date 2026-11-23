@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { PrismaClient } from '../../generated/prisma/client.js';
+import { Prisma, type PrismaClient } from '../../generated/prisma/client.js';
 import {
   templateManifestSchema,
   type TemplateManifest,
@@ -132,6 +132,7 @@ export async function syncTemplates(
       schema: m.schema,
       schemaVersion: m.schema.version,
       defaultData: m.defaultData as object,
+      share: m.share ?? Prisma.DbNull,
       ...(thumbnailKeys.has(m.componentKey) && {
         thumbnailKey: thumbnailKeys.get(m.componentKey),
       }),

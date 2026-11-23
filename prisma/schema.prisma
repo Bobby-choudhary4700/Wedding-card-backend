@@ -101,6 +101,8 @@ model Template {
   schemaVersion    Int      @default(1)
   /// Sample content shown in the catalog. It must pass publish validation.
   defaultData      Json
+  /// Link-preview patterns for published invites, e.g. { title: "{brideName} & {groomName} are getting married" }.
+  share            Json?
   isActive         Boolean  @default(true)
   sortOrder        Int      @default(0)
   seoTitle         String?

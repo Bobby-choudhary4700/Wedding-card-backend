@@ -87,6 +87,20 @@ describe('loadManifests', () => {
     expect(text).toMatch(/bad-category\/manifest\.json → category/);
   });
 
+  it('checks share placeholders against the design fields', async () => {
+    await put(
+      'share-tpl',
+      manifest({
+        componentKey: 'share-tpl',
+        slug: 'share-tpl',
+        share: { title: '{brideName} is getting married', slug: '{groomName}' },
+      }),
+    );
+    await expect(loadManifests(dir)).rejects.toThrow(
+      /share\.slug: \{groomName\} is not a text, date, time or select field/,
+    );
+  });
+
   it('rejects duplicate slugs', async () => {
     await put('one-tpl', manifest({ componentKey: 'one-tpl', slug: 'same' }));
     await put('two-tpl', manifest({ componentKey: 'two-tpl', slug: 'same' }));

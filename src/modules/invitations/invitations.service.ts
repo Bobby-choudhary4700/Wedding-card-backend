@@ -5,15 +5,17 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
-import type {
-  Invitation,
+import {
   Prisma,
-  Template,
+  type Invitation,
+  type Template,
 } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { MediaService } from '../media/media.service.js';
+import type { TemplateShare } from '../templates/template-manifest.js';
 import {
   schemaToZod,
+  type DataMode,
   type TemplateSchema,
 } from '../templates/template-schema.js';
 import { collectImageUrls } from './invitation-images.js';
@@ -33,7 +35,24 @@ export interface InvitationDetail extends InvitationSummary {
   data: Record<string, unknown>;
   /** The design's editable fields, for the editor. */
   schema: TemplateSchema;
+  allowIndex: boolean;
+  /** Link-preview patterns, also used to suggest a link. */
+  share: TemplateShare | null;
 }
+
+/** What a guest's browser gets: the page content, and nothing about the owner. */
+export interface PublicInvitation {
+  slug: string;
+  componentKey: string;
+  data: Record<string, unknown>;
+  share: TemplateShare | null;
+  allowIndex: boolean;
+  publishedAt: string;
+  updatedAt: string;
+}
+
+/** Public links: /i/<slug>. 3–60 lowercase letters, digits and single hyphens. */
+export const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){2,59}$/;
 
 export interface UpdateInvitationInput {
   title?: string;
@@ -46,11 +65,20 @@ export interface UpdateInvitationInput {
 const MAX_DATA_BYTES = 200_000;
 
 type WithTemplate = Invitation & {
-  template: Pick<Template, 'slug' | 'name' | 'componentKey' | 'schema'>;
+  template: Pick<
+    Template,
+    'slug' | 'name' | 'componentKey' | 'schema' | 'share'
+  >;
 };
 
 const templateSelect = {
-  select: { slug: true, name: true, componentKey: true, schema: true },
+  select: {
+    slug: true,
+    name: true,
+    componentKey: true,
+    schema: true,
+    share: true,
+  },
 } as const;
 
 @Injectable()
@@ -112,36 +140,10 @@ export class InvitationsService {
     let data: Record<string, unknown> | undefined;
 
     if (input.data !== undefined) {
-      const parsed = schemaToZod(schema, 'draft').safeParse(input.data);
-      if (!parsed.success) {
-        throw validationError(
-          parsed.error.issues.map((i) => ({
-            path: i.path.map(String).join('.'),
-            message: i.message,
-          })),
-        );
-      }
-      data = parsed.data;
-
-      const allowed = this.media.allowedImagePrefixes(userId);
-      const foreign = collectImageUrls(schema, data).filter(
-        ({ url }) => !allowed.some((prefix) => url.startsWith(prefix)),
-      );
-      if (foreign.length > 0) {
-        throw validationError(
-          foreign.map(({ path }) => ({
-            path,
-            message: 'Please upload this photo through the editor',
-          })),
-        );
-      }
-
-      if (Buffer.byteLength(JSON.stringify(data)) > MAX_DATA_BYTES) {
-        throw new BadRequestException({
-          code: 'DATA_TOO_LARGE',
-          message: 'This invitation has too much content to save',
-        });
-      }
+      // A live invitation must stay complete: guests are looking at it.
+      const mode: DataMode =
+        current.status === 'PUBLISHED' ? 'publish' : 'draft';
+      data = this.validateData(userId, schema, input.data, mode);
     }
 
     const { count } = await this.prisma.invitation.updateMany({
@@ -165,6 +167,160 @@ export class InvitationsService {
       });
     }
     return this.getForUser(userId, id);
+  }
+
+  // ── Publishing ─────────────────────────────────────────────────────────
+
+  async slugAvailability(
+    userId: string,
+    slug: string,
+  ): Promise<{ slug: string; available: boolean; reason?: string }> {
+    if (!SLUG_PATTERN.test(slug)) {
+      return {
+        slug,
+        available: false,
+        reason:
+          'Use 3–60 lowercase letters, numbers and single hyphens (like priya-weds-arjun)',
+      };
+    }
+    const taken = await this.prisma.invitation.findUnique({
+      where: { slug },
+      select: { userId: true },
+    });
+    return taken && taken.userId !== userId
+      ? { slug, available: false, reason: 'This link is already taken' }
+      : { slug, available: true };
+  }
+
+  async setSlug(
+    userId: string,
+    id: string,
+    slug: string,
+  ): Promise<InvitationDetail> {
+    await this.findOwn(userId, id);
+    if (!SLUG_PATTERN.test(slug)) {
+      throw validationError([
+        {
+          path: 'slug',
+          message: 'Use 3–60 lowercase letters, numbers and single hyphens',
+        },
+      ]);
+    }
+    try {
+      await this.prisma.invitation.update({ where: { id }, data: { slug } });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException({
+          code: 'SLUG_TAKEN',
+          message: 'This link is already taken',
+        });
+      }
+      throw error;
+    }
+    return this.getForUser(userId, id);
+  }
+
+  /** Makes the invitation public at /i/<slug>, once every required detail is filled in. */
+  async publish(
+    userId: string,
+    id: string,
+    options: { allowIndex?: boolean },
+  ): Promise<InvitationDetail> {
+    const current = await this.findOwn(userId, id);
+    const schema = current.template.schema as unknown as TemplateSchema;
+    const data = this.validateData(
+      userId,
+      schema,
+      current.data as Record<string, unknown>,
+      'publish',
+    );
+    await this.prisma.invitation.update({
+      where: { id },
+      data: {
+        data: data as Prisma.InputJsonValue,
+        status: 'PUBLISHED',
+        publishedAt: current.publishedAt ?? new Date(),
+        ...(options.allowIndex !== undefined && {
+          allowIndex: options.allowIndex,
+        }),
+      },
+    });
+    return this.getForUser(userId, id);
+  }
+
+  async unpublish(userId: string, id: string): Promise<InvitationDetail> {
+    await this.findOwn(userId, id);
+    await this.prisma.invitation.update({
+      where: { id },
+      data: { status: 'DRAFT' },
+    });
+    return this.getForUser(userId, id);
+  }
+
+  /** A published invitation, for guests. Drafts and unknown links get the same 404. */
+  async getPublic(slug: string): Promise<PublicInvitation> {
+    const row = await this.prisma.invitation.findFirst({
+      where: { slug, status: 'PUBLISHED' },
+      include: { template: templateSelect },
+    });
+    if (!row?.publishedAt) {
+      throw new NotFoundException({
+        code: 'INVITATION_NOT_FOUND',
+        message: 'This invitation does not exist or is not published',
+      });
+    }
+    return {
+      slug: row.slug,
+      componentKey: row.template.componentKey,
+      data: row.data as Record<string, unknown>,
+      share: (row.template.share as TemplateShare | null) ?? null,
+      allowIndex: row.allowIndex,
+      publishedAt: row.publishedAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+
+  /** Schema check (draft or publish), own photos only, size cap. */
+  private validateData(
+    userId: string,
+    schema: TemplateSchema,
+    input: Record<string, unknown>,
+    mode: DataMode,
+  ): Record<string, unknown> {
+    const parsed = schemaToZod(schema, mode).safeParse(input);
+    if (!parsed.success) {
+      throw validationError(
+        parsed.error.issues.map((i) => ({
+          path: i.path.map(String).join('.'),
+          message: i.message,
+        })),
+      );
+    }
+    const data = parsed.data;
+
+    const allowed = this.media.allowedImagePrefixes(userId);
+    const foreign = collectImageUrls(schema, data).filter(
+      ({ url }) => !allowed.some((prefix) => url.startsWith(prefix)),
+    );
+    if (foreign.length > 0) {
+      throw validationError(
+        foreign.map(({ path }) => ({
+          path,
+          message: 'Please upload this photo through the editor',
+        })),
+      );
+    }
+
+    if (Buffer.byteLength(JSON.stringify(data)) > MAX_DATA_BYTES) {
+      throw new BadRequestException({
+        code: 'DATA_TOO_LARGE',
+        message: 'This invitation has too much content to save',
+      });
+    }
+    return data;
   }
 
   private async findOwn(userId: string, id: string): Promise<WithTemplate> {
@@ -204,6 +360,8 @@ function toDetail(row: WithTemplate): InvitationDetail {
     ...toSummary(row),
     data: row.data as Record<string, unknown>,
     schema: row.template.schema as unknown as TemplateSchema,
+    allowIndex: row.allowIndex,
+    share: (row.template.share as TemplateShare | null) ?? null,
   };
 }
 
