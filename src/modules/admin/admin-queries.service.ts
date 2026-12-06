@@ -51,7 +51,6 @@ export interface AdminUserDetail extends AdminUserRow {
 export interface AdminTemplateRow {
   id: string;
   slug: string;
-  componentKey: string;
   name: string;
   description: string;
   category: string;
@@ -234,7 +233,6 @@ export class AdminQueriesService {
     return rows.map((t) => ({
       id: t.id,
       slug: t.slug,
-      componentKey: t.componentKey,
       name: t.name,
       description: t.description,
       category: t.category,

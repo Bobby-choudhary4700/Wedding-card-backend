@@ -96,11 +96,25 @@ export class MediaController {
     @Res() res: Response,
   ): Promise<void> {
     const joined = Array.isArray(key) ? key.join('/') : key;
-    const { stream, media } = await this.media.openLocalFile(joined);
-    res.setHeader('Content-Type', media.mimeType);
-    res.setHeader('Content-Length', String(media.sizeBytes));
+    const file = await this.media.openLocalFile(joined);
+    const { stream } = file;
+    res.setHeader('Content-Type', file.mimeType);
+    res.setHeader('Content-Length', String(file.sizeBytes));
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    // Invitation pages are sandboxed (an opaque origin), so to them every
+    // file is cross-origin: allow it, like the CDN does in production.
+    // Fonts are fetched with CORS, hence the Allow-Origin.
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    // Design assets can be SVG or scripts. Opened directly (on the site's
+    // own origin, in development), they must not be able to run anything.
+    if (file.isTemplateAsset) {
+      res.setHeader(
+        'Content-Security-Policy',
+        "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+      );
+    }
     stream.on('error', () => res.destroy());
     stream.pipe(res);
   }

@@ -10,6 +10,7 @@ import helmet from 'helmet';
 import { AppLogger } from './common/app-logger.js';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
 import { requestContextMiddleware } from './common/request-context.js';
+import { jsonSizeGuard, sameOriginWrites } from './common/request-guards.js';
 import type { Env } from './config/env.schema.js';
 
 /**
@@ -34,8 +35,14 @@ export function configureApp(app: NestExpressApplication): void {
   // strict defaults fit as they are.
   app.use(helmet());
   app.use(cookieParser());
-  // Editor saves can exceed express's 100 kB default. The service caps content at 200 kB.
-  app.useBodyParser('json', { limit: '256kb' });
+  // Body size: editor saves can exceed express's 100 kB default (the service
+  // caps content at 200 kB), and admins send design HTML (up to 600 kB).
+  // The parser allows the larger size; this guard keeps everything else at 256 kB.
+  app.use(jsonSizeGuard);
+  app.useBodyParser('json', { limit: '1mb' });
+  // Same-site requests can come from invitation subdomains, so SameSite
+  // cookies alone aren't a CSRF defence any more: writes must come from the site.
+  app.use(sameOriginWrites(config.get('FRONTEND_URL', { infer: true })));
 
   // Routes are served as /v1/...; a later v2 can live next to it.
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });

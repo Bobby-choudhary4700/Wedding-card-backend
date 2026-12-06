@@ -1,8 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma, Template } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { StorageService } from '../storage/storage.service.js';
 import { TEMPLATE_CATEGORIES } from './template-categories.js';
+import { TemplatePagesService } from './template-pages.service.js';
 import type { TemplateSchema } from './template-schema.js';
 import type { ListTemplatesQuery } from './templates.schemas.js';
 
@@ -14,7 +14,6 @@ export interface Price {
 /** Catalog card. Deliberately excludes the schema and sample data. */
 export interface TemplateSummary {
   slug: string;
-  componentKey: string;
   name: string;
   description: string;
   category: string;
@@ -59,7 +58,7 @@ const ORDER_BY: Record<
 export class TemplatesService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly storage: StorageService,
+    private readonly pages: TemplatePagesService,
   ) {}
 
   async list(query: ListTemplatesQuery): Promise<Paginated<TemplateSummary>> {
@@ -122,25 +121,26 @@ export class TemplatesService {
   private toSummary(t: Template): TemplateSummary {
     return {
       slug: t.slug,
-      componentKey: t.componentKey,
       name: t.name,
       description: t.description,
       category: t.category,
       tags: t.tags,
       price: { amountInPaise: t.priceInPaise, currency: 'INR' },
-      thumbnailUrl: this.storage.publicUrl(t.thumbnailKey),
+      thumbnailUrl: t.thumbnailKey
+        ? this.pages.absoluteFileUrl(t.thumbnailKey)
+        : null,
     };
   }
 
   private toDetail(t: Template): TemplateDetail {
     return {
       ...this.toSummary(t),
-      // Stored only after validation by the seed, so the casts are safe.
+      // Stored only after validation (seed or admin upload), so the casts are safe.
       schema: t.schema as unknown as TemplateSchema,
       defaultData: t.defaultData as Record<string, unknown>,
-      previewImageUrls: t.previewImageKeys
-        .map((k) => this.storage.publicUrl(k))
-        .filter((u): u is string => u !== null),
+      previewImageUrls: t.previewImageKeys.map((k) =>
+        this.pages.absoluteFileUrl(k),
+      ),
       seo: {
         title: t.seoTitle ?? `${t.name} wedding invitation`,
         description: t.seoDescription ?? t.description,

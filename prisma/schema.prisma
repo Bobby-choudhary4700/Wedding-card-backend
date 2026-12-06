@@ -83,13 +83,13 @@ model VerificationToken {
   @@index([userId, type])
 }
 
-/// A design customers can buy. The React component lives in the frontend at
-/// src/templates/<componentKey>/. Its manifest.json (schema, sample data,
-/// name, price) is synced into this table by `pnpm db:seed`.
+/// A design customers can buy: one HTML page with Liquid placeholders
+/// (see src/modules/templates/template-html.ts). Admins add designs in the
+/// dashboard; the starter designs in templates/ are synced by `pnpm db:seed`.
 model Template {
   id               String   @id @default(cuid())
+  /// Also the design's public name in URLs. Fixed once created.
   slug             String   @unique
-  componentKey     String   @unique
   name             String
   description      String
   /// One of the slugs in src/modules/templates/template-categories.ts.
@@ -99,6 +99,10 @@ model Template {
   /// R2 object keys; public URLs are built from R2_PUBLIC_URL.
   thumbnailKey     String?
   previewImageKeys String[] @default([])
+  /// The full page source, including its manifest block (schema, sample
+  /// data, share text). `schema`, `defaultData` and `share` are copied out of
+  /// it whenever it's saved, so they always match.
+  html             String
   /// Editable fields (template schema v1, see template-schema.ts).
   schema           Json
   schemaVersion    Int      @default(1)
@@ -115,8 +119,30 @@ model Template {
 
   orders      Order[]
   invitations Invitation[]
+  assets      TemplateAsset[]
 
   @@index([isActive, category, sortOrder])
+}
+
+/// A file a design uses (image, font, music, script), referenced from its
+/// HTML as {{ 'name' | asset_url }}. Stored in R2, or the local uploads
+/// folder in development.
+model TemplateAsset {
+  id         String   @id @default(cuid())
+  templateId String
+  /// The name the HTML uses, e.g. "marigold.png". A name like "thumbnail.webp"
+  /// is also the design's catalog picture.
+  name       String
+  /// Storage key: templates/<templateId>/<content hash>-<name>, so it can be cached forever.
+  key        String   @unique
+  mimeType   String
+  sizeBytes  Int
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  template Template @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, name])
 }
 
 enum OrderStatus {
@@ -165,7 +191,7 @@ model Invitation {
   userId      String
   templateId  String
   orderId     String           @unique
-  /// Public URL /i/<slug>. A random suffix at first; customers pick their own when publishing (Phase 6).
+  /// Public URL https://<slug>.<invite host>. A random suffix at first; customers pick their own when publishing.
   slug        String           @unique
   title       String
   data        Json

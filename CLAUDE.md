@@ -8,9 +8,9 @@ Guidance for Claude Code in this project. **Starting a new chat? Read [HANDOFF.m
 
 ## What we are building
 
-A marketplace for **online wedding invitation templates** (similar in concept to missingpieceinvites.com, but with our own original designs). Users browse templates, buy one through **Razorpay**, customise it in an **editor playground**, and publish it as a hosted invite page at `/i/<slug>`.
+A marketplace for **online wedding invitation templates** (similar in concept to missingpieceinvites.com, but with our own original designs). Users browse templates, buy one through **Razorpay**, customise it in an **editor playground**, and publish it as a hosted invite page on its own subdomain, `https://<slug>.<site>/`.
 
-There are two roles: `USER` and `ADMIN`. Admins work in the dashboard at `/admin` (catalog, orders and refunds, customers). New designs are still added in code and synced by the seed script.
+There are two roles: `USER` and `ADMIN`. Admins work in the dashboard at `/admin` (designs, orders and refunds, customers). Admins add new designs there as single HTML pages; no deploy needed.
 
 ## Workspace layout
 
@@ -63,22 +63,23 @@ Run from `Wedding-card-backend/`:
 | New migration from schema changes | `pnpm db:migrate --name <change>` |
 | Apply migrations (CI / prod) | `pnpm db:deploy` |
 | Regenerate the Prisma client | `pnpm db:generate` |
-| Sync templates from the frontend manifests and create/refresh the admin user | `pnpm db:seed` |
-| Validate the frontend template manifests (no DB needed) | `pnpm templates:check` |
+| Sync the starter designs (`templates/`) and create/refresh the admin user | `pnpm db:seed` |
+| Validate the starter designs (no DB needed) | `pnpm templates:check` |
 | Local Postgres via Docker (optional) | `docker compose up -d` |
 
 Before you present backend work, run `pnpm typecheck && pnpm lint && pnpm test`, plus `pnpm test:e2e` when the database is available.
 
 ## Core architecture rules
 
-1. **A template is a React component plus a `manifest.json`.** It is never raw HTML that users edit. Both live together in the frontend under `src/templates/<componentKey>/`:
-   - `index.tsx`: the component (default export), registered in `src/templates/registry.ts` and `src/templates/manifests.ts`.
-   - `manifest.json`: name, category, price, the field schema (format v1) and sample `defaultData`.
-   - The backend validates manifests (`pnpm templates:check`) and syncs them into the `Template` table (`pnpm db:seed`, which reads `TEMPLATES_DIR`, default `../Wedding-Card/src/templates`). The sample data must pass publish validation.
-   - Components read data **only** through `src/templates/data.ts` helpers (`text`, `list`, `image`, …). Drafts can have any field empty, so show `orPlaceholder()` for required fields and hide optional sections when they're empty. Links go through `safeHref()`, and colours through `color()`.
-   - Each template loads its own fonts with `next/font`. Shared motion lives in `shared/motion.module.css`, which is pure CSS and respects reduced-motion settings. Reuse repeated SVG shapes with `<symbol>`/`<use>`, to keep pages light.
-   - The schema format and validator are in the backend at `src/modules/templates/template-schema.ts`, mirrored as TypeScript types in the frontend's `src/templates/types.ts`. Keep the two in sync.
-2. **A user's content is JSON** (`Invitation.data`). The backend validates it against the template schema on every save. Rendering is always `<Component data={invitation.data} />`.
+1. **A design is one HTML page, stored in the database.** Admins add and replace designs in the dashboard (`/admin/templates`); the starter designs live in the backend's `templates/<slug>/template.html` and are synced by `pnpm db:seed`. The authoring guide is the backend's [templates/README.md](../Wedding-card-backend/templates/README.md).
+   - The page is a Liquid template (LiquidJS) with a `<script type="application/json" id="wc-manifest">` block: the field `schema` (format v1), sample `defaultData` (must pass publish validation), optional `share` patterns and catalog defaults.
+   - Everything is checked by `analyzeTemplate()` (backend `src/modules/templates/template-html.ts`) before it's stored: every variable is a schema field, no placeholders inside `<script>` or `on…` attributes, no `include`/`render`, and it renders with the sample content and with a blank draft.
+   - Rendering is server-side only (`renderPage()`, via `TemplatePagesService`): customer content is always HTML-escaped (even through `raw`), `javascript:` links are neutralised, colours must be `#rrggbb`. Scripts read content from the `#wc-data` JSON the platform injects.
+   - **Every rendered page is sandboxed**: CSP `sandbox allow-scripts allow-popups` (opaque origin, no cookies), `connect-src 'none'`, sources limited to the asset origin, Google Fonts and map/video frames. In the frontend, `srcdoc` previews use `PAGE_SANDBOX` (`@/lib/page-sandbox`) and never `allow-same-origin`. Don't loosen either.
+   - Files (images, fonts, …) are uploaded per design (`TemplateAsset`, key `templates/<id>/<hash>-<name>`) and referenced as `{{ 'name' | asset_url }}`. `thumbnail.*` is the catalog picture.
+   - The schema format and validator are in the backend at `src/modules/templates/template-schema.ts`, mirrored as TypeScript types in the frontend's `src/lib/template-schema.ts`. Keep the two in sync.
+   - Replacing a design's page is refused (409 `TEMPLATE_INCOMPATIBLE`) if any existing invitation would stop validating. Keep field keys and types stable.
+2. **A user's content is JSON** (`Invitation.data`). The backend validates it against the template schema on every save, and renders it into the design's page.
 3. **The editor is generic.** It builds its form from the schema. Never write a template-specific editor.
 4. **The frontend talks to the API through a Next.js rewrite** (`/api/*` → `API_URL`). This keeps auth cookies same-origin and avoids CORS. Don't call the backend's origin directly from the browser.
 
@@ -110,15 +111,15 @@ Before you present backend work, run `pnpm typecheck && pnpm lint && pnpm test`,
 **Frontend**
 - Server components by default. Add `"use client"` only for interactive parts (editor, checkout, forms).
 - Read env through `@/lib/env/public` (`NEXT_PUBLIC_*`) or `@/lib/env/server` (`server-only`). Brand name and site settings live in `@/config/site`.
-- Design tokens are in `src/app/globals.css` (ivory, rose and gold palette; `font-heading` is Cormorant Garamond, `font-sans` is Geist). Use the semantic classes (`bg-primary`, `text-muted-foreground`, `text-gold`); never hard-code hex colours in components. Template components are the exception, since each has its own look.
+- Design tokens are in `src/app/globals.css` (ivory, rose and gold palette; `font-heading` is Cormorant Garamond, `font-sans` is Geist). Use the semantic classes (`bg-primary`, `text-muted-foreground`, `text-gold`); never hard-code hex colours in components.
 - Public pages (`/`, `/templates`, `/templates/[slug]`) are prerendered and cached, and export `generateMetadata` with their own `alternates.canonical` (never set a canonical in a layout). Catalog data comes **only** from `@/lib/api/catalog` (`'use cache'`, `cacheLife` per branch, tag `templates`). Only one `cacheLife()` call may run per invocation, and it takes a literal profile name.
-- Route groups: `app/(site)` has the header and footer; `app/(bare)` is full-screen (previews, and published invites later). Dynamic routes export `generateStaticParams` (from `@/lib/api/static-params`, which falls back to local manifests) and await `params` **outside** `<Suspense>`. Anything that reads cookies or `searchParams` goes **inside** `<Suspense>`.
+- Route groups: `app/(site)` has the header and footer; `app/(bare)` is full-screen (previews and the editor). Dynamic routes export `generateStaticParams` (from `@/lib/api/static-params`, which falls back to the starter designs) and await `params` **outside** `<Suspense>`. Anything that reads cookies or `searchParams` goes **inside** `<Suspense>`.
 - Prefer zero-JS markup on public pages (for example `<details>` over an accordion), and lazy facades for heavy embeds (see `live-preview-frame.tsx`). Check Lighthouse after big changes; the target is 90+.
 - Structured data goes through `<JsonLd>` (`@/components/seo/json-ld`), which escapes `<`.
-- `/dashboard/*` and `/login`-style pages are `noindex`. Published invites (`/i/[slug]`) are `noindex` by default.
-- Template components must render correctly from their `defaultData` alone, because the catalog preview uses it.
+- `/dashboard/*` and `/login`-style pages are `noindex`. Published invites are `noindex` by default (the API sets the robots tag).
+- Designs must render correctly from their `defaultData` alone, because the catalog preview uses it (`analyzeTemplate` enforces it).
 - **Legal pages** (`/terms`, `/privacy`, `/refund-policy`, `/shipping-policy`, `/contact`) take every business detail and the refund window from `@/config/legal`. Never hard-code a business name, address or contact in a page. While `legalConfig.isPlaceholder` is true they show a draft notice, are `noindex` and stay out of the sitemap. If a feature changes what data we collect (analytics, RSVPs, new cookies) or what we promise, update the Privacy Policy or Terms in the same change.
-- **Errors and 404s:** `app/(site)/not-found.tsx` and `app/(site)/error.tsx` keep the site header; `app/not-found.tsx` (unmatched URLs), `app/error.tsx` (app/(bare) pages) and `app/global-error.tsx` don't. `/i/[slug]` has its own guest-facing not-found. Error props are `{ error: unknown, retry }` in Next 16 (not `reset`). Server data loaders should **throw** on API failures and return null only for a real 404, so guests see "didn't load, try again" during an outage, not "not found".
+- **Errors and 404s:** `app/(site)/not-found.tsx` and `app/(site)/error.tsx` keep the site header; `app/not-found.tsx` (unmatched URLs), `app/error.tsx` (app/(bare) pages) and `app/global-error.tsx` don't. Invitation subdomains have their own guest-facing 404 and "didn't load" pages (`app/invite-page/[slug]/route.ts`). Error props are `{ error: unknown, retry }` in Next 16 (not `reset`). Server data loaders should **throw** on API failures and return null only for a real 404, so guests see "didn't load, try again" during an outage, not "not found".
 
 **Both**
 - TypeScript `strict` mode and Prettier. Lint with ESLint in the frontend and oxlint in the backend.
@@ -146,15 +147,16 @@ Full design: PLAN.md §4.2.
 
 - `/dashboard/invitations/[id]/edit` (app/(bare)) renders `InvitationEditor`. The form is generated from `invitation.schema` by `components/editor/fields.tsx`; add new field types there **and** in the backend's `template-schema.ts`.
 - Edits go through the editor context: `setValue(path, value)` or `updateValue(path, prev => next)` (use the latter in async callbacks). Paths match the API's validation paths (`"events.2.venue"`), which is how server errors are shown on the right field.
-- The live preview is an iframe (`/dashboard/invitations/[id]/frame`) fed over `postMessage` (`preview-messages.ts`, same origin only). Template components must therefore stay client-compatible: no server-only imports and no async components.
+- The live preview (`preview-pane.tsx`) posts the unsaved content to `POST /invitations/:id/preview` (debounced) and shows the returned page in `SandboxedPage`: a sandboxed `srcdoc` iframe, double-buffered, keeping the scroll position through the `wc:ready` / `wc:scroll` / `wc:restore-scroll` messages of the preview script the API adds.
 - Autosave lives in `use-autosave.ts`: debounced, one request in flight, sends `baseUpdatedAt`.
 - Photos: `uploadPhoto()` (`@/lib/api/upload`) compresses, then requests an upload URL, PUTs the file and confirms. Backend storage is `MediaService` (R2, or the local-disk driver in development). Invitation data may only reference `MediaService.allowedImagePrefixes(userId)`.
 - The React compiler lint rules are on: don't read or write refs during render, don't create components during render, and keep state updaters pure.
 
 ## Publishing in code
 
-- Public invitations live at `/i/[slug]` (app/(bare)), read via `getPublicInvitation()` (`@/lib/api/public-invitation`, no-store plus React `cache`), rendered with `TemplateRenderer`. The page is `noindex` unless `allowIndex`.
-- Link-preview text comes from the design's manifest `share` patterns, filled by `shareText()` / `fillPattern()` (`@/lib/share`). Placeholders must name top-level text, date, time or select fields (`templates:check` enforces this).
+- Public invitations live at `https://<slug>.<invite host>/` (`NEXT_PUBLIC_INVITE_HOST` / the API's `INVITE_HOST`, default: the site host without `www.`; locally `<slug>.localhost:3000`). `src/proxy.ts` rewrites that host to `app/invite-page/[slug]/route.ts`, which streams the API's `GET /public/invitations/:slug/page` with its CSP. Other paths on an invitation host are 404s, and old `/i/<slug>` links redirect. Build links with `inviteUrl()` (`@/lib/invite-url`) or the API's `url` field. Some slugs are reserved (`www`, `api`, `admin`, …).
+- The API adds the title, description, Open Graph tags (image: the frontend's `/invite-og/<slug>` route handler), canonical and robots tags (`noindex` unless `allowIndex`). Link-preview text comes from the design's manifest `share` patterns (backend `fillPattern()`, mirrored by `shareText()` in `@/lib/share` for the dashboard and OG image). Placeholders must name top-level text, date, time or select fields.
+- Because invitations are same-site subdomains, the API refuses state-changing requests whose `Origin` isn't `FRONTEND_URL` (`sameOriginWrites`, `FORBIDDEN_ORIGIN`).
 - The publish dialog (`components/editor/publish-dialog.tsx`) calls `settle()` before publishing, and `rebase(updatedAt)` after every change it makes. Anything else that modifies an invitation while the editor is open must do the same, or autosave will report a conflict.
 - A PUBLISHED invitation is validated in publish mode on every save (backend `InvitationsService.update`).
 
@@ -170,7 +172,8 @@ Full design: PLAN.md §4.2.
 ## Admin in code
 
 - Backend: `/v1/admin/*` lives in `src/modules/admin` with `@Roles('ADMIN')` on the controller and `Cache-Control: no-store` on reads. Reads are `AdminQueriesService`; anything that moves money or deletes data goes through a domain service (`OrdersService.refund`) or a dedicated one (`AdminAccountsService.deleteAccount`). Log every admin change with the admin's id.
-- Catalog fields (name, description, category, tags, price, visibility, order, SEO) belong to the admin once a design exists; `syncTemplates` only syncs code-owned fields (slug, schema, sample data, share text, thumbnail). Don't make the seed overwrite catalog fields again.
+- Designs: `AdminTemplatesService` (check, preview, create hidden, replace HTML with the compatibility guard, delete only without orders) and `TemplateAssetsService` (uploads: `PUT /admin/templates/:id/assets/:name` with the raw file as the body). Frontend: `/admin/templates/new` and the design page (`TemplateWorkbench`, `TemplateAssets`); call the `refreshCatalog()` Server Action after changes made straight through the API.
+- Catalog fields (name, description, category, tags, price, visibility, order, SEO) belong to the admin once a design exists; `syncTemplates` only syncs code-owned fields of the starter designs (HTML, schema, sample data, share text, assets, thumbnail). Don't make the seed overwrite catalog fields again.
 - Frontend: pages under `app/(site)/admin` call `requireAdmin(path)` inside `<Suspense>` (non-admins get a 404). Mutations that change public catalog data use a Server Action that calls the API and then `updateTag('templates')` (see `admin/templates/actions.ts`); other mutations call `apiFetch` and then `router.refresh()`. Destructive actions need a confirmation dialog that states the consequences.
 - Every price shown anywhere goes through `formatPrice` / `money()`: never round a price, since it must equal what's charged.
 

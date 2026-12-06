@@ -8,6 +8,7 @@ import {
   testEmail,
   type TestApp,
 } from './utils/test-app.js';
+import { templateHtml } from './utils/test-template.js';
 
 const TPL = 'e2e-tpl-edit';
 const schema = {
@@ -58,7 +59,7 @@ describe('Editor: invitation saves & photo uploads (e2e)', () => {
       .join('; ');
     const userId: string = res.body.user.id;
     const template = await t.prisma.template.findUniqueOrThrow({
-      where: { componentKey: TPL },
+      where: { slug: TPL },
     });
     const order = await t.prisma.order.create({
       data: {
@@ -102,11 +103,11 @@ describe('Editor: invitation saves & photo uploads (e2e)', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    await t.prisma.template.deleteMany({ where: { componentKey: TPL } });
+    await t.prisma.template.deleteMany({ where: { slug: TPL } });
     await t.prisma.template.create({
       data: {
-        componentKey: TPL,
         slug: TPL,
+        html: templateHtml({ schema, defaultData: { brideName: 'Sample' } }),
         name: 'E2E Editor Design',
         description: 'Used by the editor e2e tests',
         category: 'minimal',
@@ -123,7 +124,7 @@ describe('Editor: invitation saves & photo uploads (e2e)', () => {
       where: { user: { email: { endsWith: '@e2e.test' } } },
     });
     await deleteTestUsers(t.prisma);
-    await t.prisma.template.deleteMany({ where: { componentKey: TPL } });
+    await t.prisma.template.deleteMany({ where: { slug: TPL } });
     await rm(path.resolve(process.env.LOCAL_UPLOADS_DIR ?? 'uploads-e2e'), {
       recursive: true,
       force: true,

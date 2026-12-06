@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600&family=Cormorant+Garamond:wght@400;500;600&family=Great+Vibes&display=swap">
+<!--
+  Royal Marigold: a festive Indian wedding invitation. Deep maroon (the
+  customer's main colour) with gold, marigold torans and a slowly turning
+  mandala. Original artwork, drawn in SVG below.
+-->
+<style>
+  :root {
+    --primary: {{ primaryColor | default: "#7a1f2b" }};
+    --gold: #d9a441;
+    --gold-light: #f6d48f;
+    --gold-mid: #e9c27a;
+    --cream: #fbefd9;
+    --display: "Cinzel", Georgia, serif;
+    --script: "Great Vibes", cursive;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    font-family: "Cormorant Garamond", Georgia, serif;
+    color: var(--cream);
+    background-color: var(--primary);
+    background-image:
+      radial-gradient(ellipse at top, rgb(255 255 255 / 0.08), transparent 60%),
+      radial-gradient(ellipse at bottom, rgb(0 0 0 / 0.35), transparent 70%);
+  }
+  h1, h2, h3, p, ul { margin: 0; }
+  ul { padding: 0; list-style: none; }
+  img { display: block; max-width: 100%; }
+  a { color: inherit; }
+  .ph { font-style: italic; opacity: 0.4; }
+  .pre { white-space: pre-line; }
+  .display { font-family: var(--display); }
+  .script { font-family: var(--script); font-weight: 400; }
+
+  article { position: relative; overflow: hidden; }
+  .toran { position: absolute; left: 0; right: 0; margin: 0 auto; width: 100%; max-width: 48rem; pointer-events: none; }
+  .toran-top { top: 0; }
+  .toran-bottom { bottom: 0; transform: rotate(180deg); }
+
+  /* Hero */
+  .hero { position: relative; margin: 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 92svh; max-width: 42rem; padding: 7rem 1.5rem 4rem; text-align: center; }
+  .mandala { position: absolute; top: 50%; left: 50%; width: min(34rem, 120vw); height: min(34rem, 120vw); translate: -50% -50%; opacity: 0.14; pointer-events: none; }
+  .hero-inner { position: relative; display: flex; flex-direction: column; align-items: center; }
+  .eyebrow { font-family: var(--display); font-size: 0.75rem; letter-spacing: 0.35em; text-transform: uppercase; color: var(--gold-mid); }
+  .cover { margin-top: 2rem; aspect-ratio: 3 / 4; width: 12rem; object-fit: cover; border: 2px solid var(--gold); border-radius: 9999px 9999px 0 0; box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.5); }
+  .names { margin-top: 2rem; display: flex; flex-direction: column; align-items: center; font-family: var(--script); font-weight: 400; font-size: 3.75rem; line-height: 1.25; color: var(--gold-light); }
+  .names .amp { margin: 0.25rem 0; font-family: var(--display); font-size: 1.5rem; color: var(--gold-mid); }
+  .divider { display: block; width: 12rem; height: auto; margin: 2rem auto 0; }
+  .divider.sm { width: 10rem; }
+  .date { margin-top: 1.5rem; font-family: var(--display); font-size: 1.125rem; letter-spacing: 0.2em; text-transform: uppercase; }
+  .time { margin-top: 0.25rem; font-size: 1.125rem; color: var(--gold-mid); }
+  .venue { margin-top: 0.75rem; font-size: 1.25rem; }
+
+  /* Sections */
+  section { margin: 0 auto; padding: 4rem 1.5rem; }
+  .narrow { max-width: 42rem; text-align: center; }
+  .medium { max-width: 48rem; }
+  .wide { max-width: 56rem; }
+  .title { display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .title h2 { font-family: var(--display); font-weight: 400; font-size: 1.5rem; letter-spacing: 0.25em; text-transform: uppercase; color: var(--gold-light); }
+  .title .divider { margin-top: 1rem; }
+  .message { font-size: 1.25rem; line-height: 1.625; color: rgb(251 239 217 / 0.9); }
+  .families { margin-top: 3rem; display: grid; gap: 2rem; }
+  .families .name { font-family: var(--script); font-size: 2.25rem; color: var(--gold-light); }
+  .families .family { margin-top: 0.5rem; font-size: 1.125rem; color: rgb(251 239 217 / 0.8); }
+
+  /* Countdown */
+  .countdown { padding: 2.5rem 1.5rem; }
+  .countdown-boxes { display: flex; justify-content: center; gap: 0.75rem; }
+  .countdown-box { display: flex; flex-direction: column; align-items: center; min-width: 4.5rem; padding: 0.5rem 0.75rem; border: 1px solid rgb(217 164 65 / 0.7); border-radius: 0.5rem; background: rgb(0 0 0 / 0.15); font-family: var(--display); color: var(--gold-light); }
+  .countdown-box b { font-size: 1.875rem; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .countdown-box span { margin-top: 0.25rem; font-family: "Cormorant Garamond", serif; font-size: 0.7rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--gold-mid); }
+  .countdown-done { text-align: center; color: var(--gold-mid); font-size: 1.25rem; }
+
+  /* Events */
+  .events { margin-top: 2.5rem; display: grid; gap: 1.5rem; }
+  .event { position: relative; padding: 1.5rem; border: 1px solid rgb(217 164 65 / 0.6); border-radius: 1rem; background: var(--cream); color: var(--primary); text-align: center; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.25); }
+  .event .paisley { position: absolute; top: 0.5rem; width: 2rem; height: 2rem; }
+  .event .paisley.left { left: 0.5rem; }
+  .event .paisley.right { right: 0.5rem; transform: scaleX(-1); }
+  .event h3 { font-family: var(--display); font-size: 1.5rem; font-weight: 600; letter-spacing: 0.05em; }
+  .event .when { margin-top: 0.75rem; font-size: 1.125rem; font-weight: 500; }
+  .event .where { margin-top: 0.25rem; font-size: 1.125rem; }
+  .event .dress { margin-top: 0.75rem; display: inline-block; padding: 0.25rem 0.75rem; border-radius: 9999px; background: color-mix(in srgb, var(--primary) 10%, transparent); font-size: 0.875rem; }
+  .event .map { margin-top: 1rem; }
+  .event .map a { font-family: var(--display); font-size: 0.875rem; letter-spacing: 0.1em; text-underline-offset: 4px; }
+
+  /* Venue */
+  .venue-name { margin-top: 2rem; font-size: 1.5rem; }
+  .venue-address { margin-top: 0.5rem; font-size: 1.125rem; color: rgb(251 239 217 / 0.8); }
+  .button { margin-top: 2rem; display: inline-block; padding: 0.75rem 1.5rem; border: 1px solid var(--gold); border-radius: 9999px; font-family: var(--display); font-size: 0.875rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--gold-light); text-decoration: none; transition: background-color 0.2s, color 0.2s; }
+  .button:hover { background: var(--gold); color: var(--primary); }
+
+  /* Gallery */
+  .gallery { margin-top: 2.5rem; display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem; }
+  .gallery img { aspect-ratio: 1; width: 100%; object-fit: cover; border: 1px solid rgb(217 164 65 / 0.5); border-radius: 0.75rem; }
+
+  /* RSVP and closing */
+  .rsvp p { margin-top: 0.5rem; font-size: 1.25rem; }
+  .rsvp .first { margin-top: 2rem; }
+  .rsvp .who { color: var(--gold-mid); }
+  .rsvp a { text-underline-offset: 4px; }
+  footer.closing { position: relative; padding: 3rem 1.5rem 8rem; text-align: center; }
+  footer.closing .divider { margin-top: 0; }
+  .closing-note { margin: 1.5rem auto 0; max-width: 32rem; font-family: var(--script); font-size: 1.875rem; color: var(--gold-light); }
+
+  @media (min-width: 640px) {
+    .eyebrow { font-size: 0.875rem; }
+    .cover { width: 14rem; }
+    .names { font-size: 4.5rem; }
+    .date { font-size: 1.25rem; }
+    .title h2 { font-size: 1.875rem; }
+    .message { font-size: 1.5rem; }
+    .families, .events { grid-template-columns: repeat(2, 1fr); }
+    .countdown-boxes { gap: 1rem; }
+    .gallery { grid-template-columns: repeat(3, 1fr); }
+  }
+
+  /* Motion: progressive, and off for visitors who prefer reduced motion. */
+  @keyframes reveal { from { opacity: 0; transform: translateY(1.5rem); } to { opacity: 1; transform: none; } }
+  @keyframes spin { to { rotate: 360deg; } }
+  @keyframes sway { 0%, 100% { transform: rotate(-1.5deg); } 50% { transform: rotate(1.5deg); } }
+  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      .reveal { animation: reveal linear both; animation-timeline: view(); animation-range: entry 0% cover 22%; }
+    }
+    .mandala { animation: spin 120s linear infinite; }
+    .toran-top { transform-origin: top center; animation: sway 6s ease-in-out infinite; }
+    .hero-inner { animation: fade-in 1.2s ease-out both; }
+  }
+</style>
+<script type="application/json" id="wc-manifest">
+{
+  "name": "Royal Marigold",
+  "description": "A festive maroon-and-gold invitation with marigold garlands, a slowly turning mandala and a page for every celebration, from Haldi to the reception.",
+  "category": "indian",
+  "tags": [
+    "traditional",
+    "haldi",
+    "mehendi",
+    "sangeet",
+    "maroon",
+    "gold"
+  ],
+  "priceInPaise": 149900,
+  "sortOrder": 10,
+  "seoTitle": "Royal Marigold – Indian wedding invitation website",
+  "seoDescription": "A festive maroon and gold online wedding invitation for multi-day Indian weddings. Add every event, your photos and an RSVP contact in minutes.",
+  "share": {
+    "title": "{brideName} & {groomName} are getting married",
+    "description": "{weddingDate} · {venueName}",
+    "slug": "{brideName}-weds-{groomName}"
+  },
+  "schema": {
+    "version": 1,
+    "sections": [
+      {
+        "id": "couple",
+        "label": "The couple",
+        "fields": [
+          {
+            "key": "brideName",
+            "type": "text",
+            "label": "Bride's name",
+            "required": true,
+            "maxLength": 40
+          },
+          {
+            "key": "groomName",
+            "type": "text",
+            "label": "Groom's name",
+            "required": true,
+            "maxLength": 40
+          },
+          {
+            "key": "brideFamily",
+            "type": "textarea",
+            "label": "Bride's family",
+            "maxLength": 200,
+            "help": "For example: Daughter of Mrs. Kavita & Mr. Rajesh Mehra"
+          },
+          {
+            "key": "groomFamily",
+            "type": "textarea",
+            "label": "Groom's family",
+            "maxLength": 200
+          },
+          {
+            "key": "coverPhoto",
+            "type": "image",
+            "label": "Couple photo",
+            "help": "Shown in an arched frame. A portrait photo works best."
+          }
+        ]
+      },
+      {
+        "id": "invitation",
+        "label": "Invitation",
+        "fields": [
+          {
+            "key": "invitationLine",
+            "type": "text",
+            "label": "Opening line",
+            "maxLength": 80,
+            "placeholder": "Together with their families"
+          },
+          {
+            "key": "message",
+            "type": "textarea",
+            "label": "Invitation message",
+            "maxLength": 600
+          }
+        ]
+      },
+      {
+        "id": "wedding",
+        "label": "Wedding ceremony",
+        "fields": [
+          {
+            "key": "weddingDate",
+            "type": "date",
+            "label": "Wedding date",
+            "required": true
+          },
+          {
+            "key": "weddingTime",
+            "type": "time",
+            "label": "Muhurat / start time"
+          },
+          {
+            "key": "venueName",
+            "type": "text",
+            "label": "Venue",
+            "required": true,
+            "maxLength": 80
+          },
+          {
+            "key": "venueAddress",
+            "type": "textarea",
+            "label": "Venue address",
+            "maxLength": 300
+          },
+          {
+            "key": "mapUrl",
+            "type": "url",
+            "label": "Google Maps link",
+            "help": "Paste the share link from Google Maps."
+          }
+        ]
+      },
+      {
+        "id": "events",
+        "label": "Celebrations",
+        "description": "Haldi, Mehendi, Sangeet, the reception: add each event your guests are invited to.",
+        "fields": [
+          {
+            "key": "events",
+            "type": "list",
+            "label": "Events",
+            "itemLabel": "Event",
+            "maxItems": 8,
+            "itemFields": [
+              {
+                "key": "name",
+                "type": "text",
+                "label": "Event name",
+                "required": true,
+                "maxLength": 40
+              },
+              {
+                "key": "date",
+                "type": "date",
+                "label": "Date"
+              },
+              {
+                "key": "time",
+                "type": "time",
+                "label": "Time"
+              },
+              {
+                "key": "venue",
+                "type": "text",
+                "label": "Venue",
+                "maxLength": 120
+              },
+              {
+                "key": "dressCode",
+                "type": "text",
+                "label": "Dress code",
+                "maxLength": 60
+              },
+              {
+                "key": "mapUrl",
+                "type": "url",
+                "label": "Google Maps link"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "photos",
+        "label": "Photos",
+        "fields": [
+          {
+            "key": "gallery",
+            "type": "gallery",
+            "label": "Gallery",
+            "maxItems": 12
+          }
+        ]
+      },
+      {
+        "id": "rsvp",
+        "label": "RSVP",
+        "fields": [
+          {
+            "key": "rsvpBy",
+            "type": "date",
+            "label": "Please reply by"
+          },
+          {
+            "key": "rsvpName",
+            "type": "text",
+            "label": "Contact name",
+            "maxLength": 60
+          },
+          {
+            "key": "rsvpPhone",
+            "type": "text",
+            "label": "Contact phone",
+            "maxLength": 20,
+            "help": "Guests can tap it to call."
+          }
+        ]
+      },
+      {
+        "id": "style",
+        "label": "Look & feel",
+        "fields": [
+          {
+            "key": "primaryColor",
+            "type": "color",
+            "label": "Main colour"
+          },
+          {
+            "key": "showCountdown",
+            "type": "toggle",
+            "label": "Show a countdown"
+          },
+          {
+            "key": "closingNote",
+            "type": "textarea",
+            "label": "Closing note",
+            "maxLength": 300
+          }
+        ]
+      }
+    ]
+  },
+  "defaultData": {
+    "brideName": "Aanya",
+    "groomName": "Vihaan",
+    "brideFamily": "Daughter of Mrs. Kavita & Mr. Rajesh Mehra",
+    "groomFamily": "Son of Mrs. Nandini & Mr. Arvind Kapoor",
+    "coverPhoto": null,
+    "invitationLine": "Together with their families",
+    "message": "With joy in our hearts and the blessings of our elders, we invite you to celebrate the beginning of our forever. Your presence will make our celebrations complete.",
+    "weddingDate": "2027-02-14",
+    "weddingTime": "19:30",
+    "venueName": "The Lakeside Palace",
+    "venueAddress": "Lake Pichola Road, Udaipur, Rajasthan",
+    "mapUrl": "https://maps.google.com/?q=Udaipur",
+    "events": [
+      {
+        "name": "Haldi",
+        "date": "2027-02-12",
+        "time": "10:00",
+        "venue": "The Courtyard",
+        "dressCode": "Shades of yellow",
+        "mapUrl": ""
+      },
+      {
+        "name": "Mehendi",
+        "date": "2027-02-12",
+        "time": "16:00",
+        "venue": "Garden Pavilion",
+        "dressCode": "Greens & florals",
+        "mapUrl": ""
+      },
+      {
+        "name": "Sangeet",
+        "date": "2027-02-13",
+        "time": "19:00",
+        "venue": "Grand Ballroom",
+        "dressCode": "Indo-western glam",
+        "mapUrl": ""
+      },
+      {
+        "name": "Wedding",
+        "date": "2027-02-14",
+        "time": "19:30",
+        "venue": "Lakeside Lawns",
+        "dressCode": "Traditional",
+        "mapUrl": ""
+      }
+    ],
+    "gallery": [],
+    "rsvpBy": "2027-01-15",
+    "rsvpName": "The Mehra family",
+    "rsvpPhone": "+91 98765 43210",
+    "primaryColor": "#7a1f2b",
+    "showCountdown": true,
+    "closingNote": "Your blessings are the greatest gift we could receive."
+  }
+}
+</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="rm-marigold" viewBox="-1 -1 2 2" overflow="visible"><circle r="1" fill="#d9730d"></circle><circle cx="0.55" cy="0" r="0.5" fill="#f29d1b"></circle><circle cx="0.44" cy="0.32" r="0.5" fill="#f29d1b"></circle><circle cx="0.17" cy="0.52" r="0.5" fill="#f29d1b"></circle><circle cx="-0.17" cy="0.52" r="0.5" fill="#f29d1b"></circle><circle cx="-0.44" cy="0.32" r="0.5" fill="#f29d1b"></circle><circle cx="-0.55" cy="0" r="0.5" fill="#f29d1b"></circle><circle cx="-0.44" cy="-0.32" r="0.5" fill="#f29d1b"></circle><circle cx="-0.17" cy="-0.52" r="0.5" fill="#f29d1b"></circle><circle cx="0.17" cy="-0.52" r="0.5" fill="#f29d1b"></circle><circle cx="0.44" cy="-0.32" r="0.5" fill="#f29d1b"></circle><circle r="0.35" fill="#d9730d"></circle></symbol>
+  <symbol id="rm-toran" viewBox="0 0 400 90" overflow="visible"><line x1="0" y1="4" x2="400" y2="4" stroke="#d9a441" stroke-width="2"></line><g><line x1="0" y1="4" x2="0" y2="70" stroke="#d9a441" stroke-width="1"></line><use href="#rm-marigold" x="-5" y="13" width="10" height="10"></use><use href="#rm-marigold" x="-5" y="27" width="10" height="10"></use><use href="#rm-marigold" x="-5" y="41" width="10" height="10"></use><use href="#rm-marigold" x="-5" y="55" width="10" height="10"></use><path d="M-4 70 L0 84 L4 70 Z" fill="#d9a441"></path></g><g><line x1="100" y1="4" x2="100" y2="70" stroke="#d9a441" stroke-width="1"></line><use href="#rm-marigold" x="95" y="13" width="10" height="10"></use><use href="#rm-marigold" x="95" y="27" width="10" height="10"></use><use href="#rm-marigold" x="95" y="41" width="10" height="10"></use><use href="#rm-marigold" x="95" y="55" width="10" height="10"></use><path d="M96 70 L100 84 L104 70 Z" fill="#d9a441"></path></g><g><line x1="200" y1="4" x2="200" y2="70" stroke="#d9a441" stroke-width="1"></line><use href="#rm-marigold" x="195" y="13" width="10" height="10"></use><use href="#rm-marigold" x="195" y="27" width="10" height="10"></use><use href="#rm-marigold" x="195" y="41" width="10" height="10"></use><use href="#rm-marigold" x="195" y="55" width="10" height="10"></use><path d="M196 70 L200 84 L204 70 Z" fill="#d9a441"></path></g><g><line x1="300" y1="4" x2="300" y2="70" stroke="#d9a441" stroke-width="1"></line><use href="#rm-marigold" x="295" y="13" width="10" height="10"></use><use href="#rm-marigold" x="295" y="27" width="10" height="10"></use><use href="#rm-marigold" x="295" y="41" width="10" height="10"></use><use href="#rm-marigold" x="295" y="55" width="10" height="10"></use><path d="M296 70 L300 84 L304 70 Z" fill="#d9a441"></path></g><g><line x1="400" y1="4" x2="400" y2="70" stroke="#d9a441" stroke-width="1"></line><use href="#rm-marigold" x="395" y="13" width="10" height="10"></use><use href="#rm-marigold" x="395" y="27" width="10" height="10"></use><use href="#rm-marigold" x="395" y="41" width="10" height="10"></use><use href="#rm-marigold" x="395" y="55" width="10" height="10"></use><path d="M396 70 L400 84 L404 70 Z" fill="#d9a441"></path></g><use href="#rm-marigold" x="-6" y="2" width="12" height="12"></use><use href="#rm-marigold" x="6.5" y="10.42" width="12" height="12"></use><use href="#rm-marigold" x="19" y="17.56" width="12" height="12"></use><use href="#rm-marigold" x="31.5" y="22.33" width="12" height="12"></use><use href="#rm-marigold" x="44" y="24" width="12" height="12"></use><use href="#rm-marigold" x="56.5" y="22.33" width="12" height="12"></use><use href="#rm-marigold" x="69" y="17.56" width="12" height="12"></use><use href="#rm-marigold" x="81.5" y="10.42" width="12" height="12"></use><use href="#rm-marigold" x="94" y="2" width="12" height="12"></use><use href="#rm-marigold" x="94" y="2" width="12" height="12"></use><use href="#rm-marigold" x="106.5" y="10.42" width="12" height="12"></use><use href="#rm-marigold" x="119" y="17.56" width="12" height="12"></use><use href="#rm-marigold" x="131.5" y="22.33" width="12" height="12"></use><use href="#rm-marigold" x="144" y="24" width="12" height="12"></use><use href="#rm-marigold" x="156.5" y="22.33" width="12" height="12"></use><use href="#rm-marigold" x="169" y="17.56" width="12" height="12"></use><use href="#rm-marigold" x="181.5" y="10.42" width="12" height="12"></use><use href="#rm-marigold" x="194" y="2" width="12" height="12"></use><use href="#rm-marigold" x="194" y="2" width="12" height="12"></use><use href="#rm-marigold" x="206.5" y="10.42" width="12" height="12"></use><use href="#rm-marigold" x="219" y="17.56" width="12" height="12"></use><use href="#rm-marigold" x="231.5" y="22.33" width="12" height="12"></use><use href="#rm-marigold" x="244" y="24" width="12" height="12"></use><use href="#rm-marigold" x="256.5" y="22.33" width="12" height="12"></use><use href="#rm-marigold" x="269" y="17.56" width="12" height="12"></use><use href="#rm-marigold" x="281.5" y="10.42" width="12" height="12"></use><use href="#rm-marigold" x="294" y="2" width="12" height="12"></use><use href="#rm-marigold" x="294" y="2" width="12" height="12"></use><use href="#rm-marigold" x="306.5" y="10.42" width="12" height="12"></use><use href="#rm-marigold" x="319" y="17.56" width="12" height="12"></use><use href="#rm-marigold" x="331.5" y="22.33" width="12" height="12"></use><use href="#rm-marigold" x="344" y="24" width="12" height="12"></use><use href="#rm-marigold" x="356.5" y="22.33" width="12" height="12"></use><use href="#rm-marigold" x="369" y="17.56" width="12" height="12"></use><use href="#rm-marigold" x="381.5" y="10.42" width="12" height="12"></use><use href="#rm-marigold" x="394" y="2" width="12" height="12"></use></symbol>
+  <symbol id="rm-mandala" viewBox="-110 -110 220 220" overflow="visible"><g fill="none" stroke="#d9a441" stroke-width="1"><circle r="104"></circle><circle r="98" stroke-dasharray="2 4"></circle><circle r="56"></circle><circle r="30"></circle><circle r="10" fill="#d9a441" fill-opacity="0.6"></circle><path transform="rotate(0)" d="M0 -66 Q 12 -79 0 -92 Q -12 -79 0 -66 Z"></path><path transform="rotate(45)" d="M0 -66 Q 12 -79 0 -92 Q -12 -79 0 -66 Z"></path><path transform="rotate(90)" d="M0 -66 Q 12 -79 0 -92 Q -12 -79 0 -66 Z"></path><path transform="rotate(135)" d="M0 -66 Q 12 -79 0 -92 Q -12 -79 0 -66 Z"></path><path transform="rotate(180)" d="M0 -66 Q 12 -79 0 -92 Q -12 -79 0 -66 Z"></path><path transform="rotate(225)" d="M0 -66 Q 12 -79 0 -92 Q -12 -79 0 -66 Z"></path><path transform="rotate(270)" d="M0 -66 Q 12 -79 0 -92 Q -12 -79 0 -66 Z"></path><path transform="rotate(315)" d="M0 -66 Q 12 -79 0 -92 Q -12 -79 0 -66 Z"></path><path transform="rotate(0)" d="M0 -46 Q 8 -56 0 -66 Q -8 -56 0 -46 Z"></path><path transform="rotate(22.5)" d="M0 -46 Q 8 -56 0 -66 Q -8 -56 0 -46 Z"></path><path transform="rotate(45)" d="M0 -46 Q 8 -56 0 -66 Q -8 -56 0 -46 Z"></path><path transform="rotate(67.5)" d="M0 -46 Q 8 -56 0 -66 Q -8 -56 0 -46 Z"></path><path transform="rotate(90)" d="M0 -46 Q 8 -56 0 -66 Q -8 -56 0 -46 Z"></path><path transform="rotate(112.5)" d="M0 -46 Q 8 -56 0 -66 Q -8 -56 0 -46 Z"></path><path transform="rotate(135)" d="M0 -46 Q 8 -56 0 -66 Q -8 -56 0 -46 Z"></path><path transform="rotate(157.5)" d="M0 -46 Q 8 -56 0 -66 Q -8 -56 0 -46 Z"></path><path transform="rotate(180)" d="M0 -46 Q 8 -56 0 -66 Q -8 -56 0 -46 Z"></path><path transform="rotate(202.5)" d="M0 -46 Q 8 -56 0 -66 Q -8 -56 0 -46 Z"></path><path transform="rotate(225)" d="M0 -46 Q 8 -56 0 -66 Q -8 -56 0 -46 Z"></path><path transform="rotate(247.5)" d="M0 -46 Q 8 -56 0 -66 Q -8 -56 0 -46 Z"></path><path transform="rotate(270)" d="M0 -46 Q 8 -56 0 -66 Q -8 -56 0 -46 Z"></path><path transform="rotate(292.5)" d="M0 -46 Q 8 -56 0 -66 Q -8 -56 0 -46 Z"></path><path transform="rotate(315)" d="M0 -46 Q 8 -56 0 -66 Q -8 -56 0 -46 Z"></path><path transform="rotate(337.5)" d="M0 -46 Q 8 -56 0 -66 Q -8 -56 0 -46 Z"></path><path transform="rotate(0)" d="M0 -28 Q 7 -36 0 -44 Q -7 -36 0 -28 Z"></path><path transform="rotate(30)" d="M0 -28 Q 7 -36 0 -44 Q -7 -36 0 -28 Z"></path><path transform="rotate(60)" d="M0 -28 Q 7 -36 0 -44 Q -7 -36 0 -28 Z"></path><path transform="rotate(90)" d="M0 -28 Q 7 -36 0 -44 Q -7 -36 0 -28 Z"></path><path transform="rotate(120)" d="M0 -28 Q 7 -36 0 -44 Q -7 -36 0 -28 Z"></path><path transform="rotate(150)" d="M0 -28 Q 7 -36 0 -44 Q -7 -36 0 -28 Z"></path><path transform="rotate(180)" d="M0 -28 Q 7 -36 0 -44 Q -7 -36 0 -28 Z"></path><path transform="rotate(210)" d="M0 -28 Q 7 -36 0 -44 Q -7 -36 0 -28 Z"></path><path transform="rotate(240)" d="M0 -28 Q 7 -36 0 -44 Q -7 -36 0 -28 Z"></path><path transform="rotate(270)" d="M0 -28 Q 7 -36 0 -44 Q -7 -36 0 -28 Z"></path><path transform="rotate(300)" d="M0 -28 Q 7 -36 0 -44 Q -7 -36 0 -28 Z"></path><path transform="rotate(330)" d="M0 -28 Q 7 -36 0 -44 Q -7 -36 0 -28 Z"></path><circle transform="rotate(0)" cx="0" cy="-80" r="1.6" fill="#d9a441"></circle><circle transform="rotate(15)" cx="0" cy="-80" r="1.6" fill="#d9a441"></circle><circle transform="rotate(30)" cx="0" cy="-80" r="1.6" fill="#d9a441"></circle><circle transform="rotate(45)" cx="0" cy="-80" r="1.6" fill="#d9a441"></circle><circle transform="rotate(60)" cx="0" cy="-80" r="1.6" fill="#d9a441"></circle><circle transform="rotate(75)" cx="0" cy="-80" r="1.6" fill="#d9a441"></circle><circle transform="rotate(90)" cx="0" cy="-80" r="1.6" fill="#d9a441"></circle><circle transform="rotate(105)" cx="0" cy="-80" r="1.6" fill="#d9a441"></circle><circle transform="rotate(120)" cx="0" cy="-80" r="1.6" fill="#d9a441"></circle><circle transform="rotate(135)" cx="0" cy="-80" r="1.6" fill="#d9a441"></circle><circle transform="rotate(150)" cx="0" cy="-80" r="1.6" fill="#d9a441"></circle><circle transform="rotate(165)" cx="0" cy="-80" r="1.6" fill="#d9a441"></circle><circle transform="rotate(180)" cx="0" cy="-80" r="1.6" fill="#d9a441"></circle><circle transform="rotate(195)" cx="0" cy="-80" r="1.6" fill="#d9a441"></circle><circle transform="rotate(210)" cx="0" cy="-80" r="1.6" fill="#d9a441"></circle><circle transform="rotate(225)" cx="0" cy="-80" r="1.6" fill="#d9a441"></circle><circle transform="rotate(240)" cx="0" cy="-80" r="1.6" fill="#d9a441"></circle><circle transform="rotate(255)" cx="0" cy="-80" r="1.6" fill="#d9a441"></circle><circle transform="rotate(270)" cx="0" cy="-80" r="1.6" fill="#d9a441"></circle><circle transform="rotate(285)" cx="0" cy="-80" r="1.6" fill="#d9a441"></circle><circle transform="rotate(300)" cx="0" cy="-80" r="1.6" fill="#d9a441"></circle><circle transform="rotate(315)" cx="0" cy="-80" r="1.6" fill="#d9a441"></circle><circle transform="rotate(330)" cx="0" cy="-80" r="1.6" fill="#d9a441"></circle><circle transform="rotate(345)" cx="0" cy="-80" r="1.6" fill="#d9a441"></circle></g></symbol>
+  <symbol id="rm-divider" viewBox="0 0 200 16" overflow="visible"><line x1="0" y1="8" x2="84" y2="8" stroke="#d9a441" stroke-width="1"></line><path d="M100 1 L107 8 L100 15 L93 8 Z" fill="#d9a441"></path><circle cx="88" cy="8" r="1.5" fill="#d9a441"></circle><circle cx="112" cy="8" r="1.5" fill="#d9a441"></circle><line x1="116" y1="8" x2="200" y2="8" stroke="#d9a441" stroke-width="1"></line></symbol>
+  <symbol id="rm-paisley" viewBox="0 0 40 40" overflow="visible"><path d="M8 32 C 2 20, 10 6, 24 6 C 34 6, 36 16, 28 20 C 22 23, 18 18, 22 15" fill="none" stroke="#d9a441" stroke-width="1.4" stroke-linecap="round"></path><circle cx="22" cy="15" r="1.8" fill="#d9a441"></circle></symbol>
+</svg>
+<article>
+  <svg class="toran toran-top" viewBox="0 0 400 90" preserveAspectRatio="xMidYMin meet" aria-hidden="true"><use href="#rm-toran"/></svg>
+
+  <header class="hero">
+    <svg class="mandala" viewBox="-110 -110 220 220" aria-hidden="true"><use href="#rm-mandala"/></svg>
+    <div class="hero-inner">
+      <p class="eyebrow">{{ invitationLine | default: "Together with their families" }}</p>
+      {% if coverPhoto %}
+        <img class="cover" src="{{ coverPhoto.url }}" alt="{% if coverPhoto.alt != "" %}{{ coverPhoto.alt }}{% else %}{{ brideName }} and {{ groomName }}{% endif %}">
+      {% endif %}
+      <h1 class="names">
+        <span>{% if brideName %}{{ brideName }}{% else %}<span class="ph">Bride</span>{% endif %}</span>
+        <span class="amp">&amp;</span>
+        <span>{% if groomName %}{{ groomName }}{% else %}<span class="ph">Groom</span>{% endif %}</span>
+      </h1>
+      <svg class="divider" viewBox="0 0 200 16" aria-hidden="true"><use href="#rm-divider"/></svg>
+      <p class="date">{% if weddingDate %}{{ weddingDate | format_date }}{% else %}<span class="ph">Wedding date</span>{% endif %}</p>
+      {% if weddingTime %}<p class="time">{{ weddingTime | format_time }} onwards</p>{% endif %}
+      <p class="venue">{% if venueName %}{{ venueName }}{% else %}<span class="ph">Venue</span>{% endif %}</p>
+    </div>
+  </header>
+
+  {% if message or brideFamily or groomFamily %}
+  <section class="narrow reveal">
+    {% if message %}<p class="message pre">{{ message }}</p>{% endif %}
+    {% if brideFamily or groomFamily %}
+    <div class="families">
+      {% if brideFamily %}<div><p class="name">{{ brideName }}</p><p class="family pre">{{ brideFamily }}</p></div>{% endif %}
+      {% if groomFamily %}<div><p class="name">{{ groomName }}</p><p class="family pre">{{ groomFamily }}</p></div>{% endif %}
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% if showCountdown != false and weddingDate %}
+  <section class="countdown reveal" aria-label="Countdown">
+    <div id="countdown" data-done="The celebrations have begun!" style="min-height:4.5rem"></div>
+  </section>
+  {% endif %}
+
+  {% if events %}
+  <section class="medium">
+    <div class="title"><h2>The celebrations</h2><svg class="divider sm" viewBox="0 0 200 16" aria-hidden="true"><use href="#rm-divider"/></svg></div>
+    <ul class="events">
+      {% for event in events %}
+      <li class="event reveal">
+        <svg class="paisley left" viewBox="0 0 40 40" aria-hidden="true"><use href="#rm-paisley"/></svg>
+        <svg class="paisley right" viewBox="0 0 40 40" aria-hidden="true"><use href="#rm-paisley"/></svg>
+        <h3>{% if event.name %}{{ event.name }}{% else %}<span class="ph">Event</span>{% endif %}</h3>
+        {% if event.date or event.time %}
+        <p class="when">{% if event.date %}{{ event.date | format_date: "short" }}{% endif %}{% if event.date and event.time %} · {% endif %}{% if event.time %}{{ event.time | format_time }}{% endif %}</p>
+        {% endif %}
+        {% if event.venue %}<p class="where">{{ event.venue }}</p>{% endif %}
+        {% if event.dressCode %}<p class="dress">Dress code: {{ event.dressCode }}</p>{% endif %}
+        {% if event.mapUrl %}<p class="map"><a href="{{ event.mapUrl }}" target="_blank" rel="noopener noreferrer">Directions</a></p>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  <section class="narrow reveal">
+    <div class="title"><h2>The venue</h2><svg class="divider sm" viewBox="0 0 200 16" aria-hidden="true"><use href="#rm-divider"/></svg></div>
+    <p class="venue-name">{% if venueName %}{{ venueName }}{% else %}<span class="ph">Venue</span>{% endif %}</p>
+    {% if venueAddress %}<p class="venue-address pre">{{ venueAddress }}</p>{% endif %}
+    {% if mapUrl %}<a class="button" href="{{ mapUrl }}" target="_blank" rel="noopener noreferrer">Open in Maps</a>{% endif %}
+  </section>
+
+  {% if gallery %}
+  <section class="wide">
+    <div class="title"><h2>Moments</h2><svg class="divider sm" viewBox="0 0 200 16" aria-hidden="true"><use href="#rm-divider"/></svg></div>
+    <ul class="gallery">
+      {% for photo in gallery %}
+      <li class="reveal"><img src="{{ photo.url }}" alt="{{ photo.alt }}" loading="lazy"></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if rsvpBy or rsvpName or rsvpPhone %}
+  <section class="narrow rsvp reveal">
+    <div class="title"><h2>Kindly respond</h2><svg class="divider sm" viewBox="0 0 200 16" aria-hidden="true"><use href="#rm-divider"/></svg></div>
+    {% if rsvpBy %}<p class="first">Please let us know by {{ rsvpBy | format_date: "medium" }}</p>{% endif %}
+    {% if rsvpName %}<p class="who">{{ rsvpName }}</p>{% endif %}
+    {% if rsvpPhone %}
+      {% assign tel = rsvpPhone | tel_href %}
+      <p>{% if tel != "" %}<a href="{{ tel }}">{{ rsvpPhone }}</a>{% else %}{{ rsvpPhone }}{% endif %}</p>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <footer class="closing">
+    <svg class="divider sm" viewBox="0 0 200 16" aria-hidden="true"><use href="#rm-divider"/></svg>
+    {% if closingNote %}<p class="closing-note">{{ closingNote }}</p>{% endif %}
+    <svg class="toran toran-bottom" viewBox="0 0 400 90" preserveAspectRatio="xMidYMin meet" aria-hidden="true"><use href="#rm-toran"/></svg>
+  </footer>
+</article>
+
+<script>
+  // Days, hours and minutes to the wedding, in the guest's local time.
+  (function () {
+    var box = document.getElementById("countdown");
+    if (!box) return;
+    var data = JSON.parse(document.getElementById("wc-data").textContent);
+    var d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(data.weddingDate || "");
+    if (!d) return;
+    var t = /^(\d{2}):(\d{2})$/.exec(data.weddingTime || "");
+    var target = new Date(+d[1], +d[2] - 1, +d[3], t ? +t[1] : 12, t ? +t[2] : 0).getTime();
+    function render() {
+      var minutes = Math.max(0, Math.floor((target - Date.now()) / 60000));
+      if (minutes === 0) {
+        box.innerHTML = "";
+        var p = document.createElement("p");
+        p.className = "countdown-done";
+        p.textContent = box.getAttribute("data-done");
+        box.appendChild(p);
+        return;
+      }
+      var parts = [[Math.floor(minutes / 1440), "Days"], [Math.floor((minutes % 1440) / 60), "Hours"], [minutes % 60, "Minutes"]];
+      box.setAttribute("role", "timer");
+      box.setAttribute("aria-label", parts[0][0] + " days, " + parts[1][0] + " hours and " + parts[2][0] + " minutes to go");
+      box.innerHTML = '<div class="countdown-boxes">' + parts.map(function (p) {
+        return '<div class="countdown-box"><b>' + p[0] + "</b><span>" + p[1] + "</span></div>";
+      }).join("") + "</div>";
+    }
+    render();
+    setInterval(render, 60000);
+  })();
+</script>
+</body>
+</html>

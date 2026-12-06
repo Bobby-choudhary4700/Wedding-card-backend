@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Jost:wght@300;400;500&display=swap">
+<!--
+  Sage & Linen: a calm, minimal invitation. Warm linen, charcoal type and
+  botanical line art in the customer's accent colour. Original artwork,
+  drawn in SVG below.
+-->
+<style>
+  :root {
+    --accent: {{ primaryColor | default: "#5b7553" }};
+    --linen: #f6f1e9;
+    --ink: #2f2f2c;
+    --serif: "Cormorant Garamond", Georgia, serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; font-family: "Jost", system-ui, sans-serif; font-weight: 300; color: var(--ink); background: var(--linen); }
+  h1, h2, p, ul, ol, dl, dd { margin: 0; }
+  ul, ol { padding: 0; list-style: none; }
+  img { display: block; max-width: 100%; }
+  .ph { font-style: italic; opacity: 0.4; }
+  .pre { white-space: pre-line; }
+  .serif { font-family: var(--serif); }
+  .label { font-size: 0.75rem; letter-spacing: 0.3em; text-transform: uppercase; color: var(--accent); }
+
+  /* Hero */
+  .hero { position: relative; margin: 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 90svh; max-width: 48rem; overflow: hidden; padding: 5rem 1.5rem; text-align: center; }
+  .sprig { position: absolute; width: 10rem; height: auto; color: var(--accent); opacity: 0.7; }
+  .sprig.top { top: 1.5rem; left: -1.5rem; }
+  .sprig.bottom { right: -1.5rem; bottom: 1.5rem; transform: rotate(180deg); }
+  .hero-inner { position: relative; display: flex; flex-direction: column; align-items: center; }
+  .headline { font-size: 0.75rem; letter-spacing: 0.4em; text-transform: uppercase; color: var(--accent); }
+  .names { margin-top: 2rem; display: flex; flex-direction: column; align-items: center; font-family: var(--serif); font-weight: 300; font-size: 3.75rem; line-height: 1.05; }
+  .names .and { margin: 0.5rem 0; font-size: 1.875rem; font-style: italic; color: var(--accent); }
+  .leaf-rule { display: block; height: auto; color: var(--accent); }
+  .hero .leaf-rule { margin-top: 2.5rem; width: 14rem; }
+  .date-line { margin-top: 1.5rem; font-family: var(--serif); font-size: 1.875rem; letter-spacing: 0.15em; }
+  .venue-line { margin-top: 0.75rem; font-size: 0.875rem; letter-spacing: 0.25em; text-transform: uppercase; }
+
+  .cover-wrap { margin: 0 auto; max-width: 56rem; padding: 0 1.5rem; }
+  .cover { aspect-ratio: 3 / 2; width: 100%; object-fit: cover; border-radius: 2rem; }
+
+  /* Sections */
+  section { margin: 0 auto; max-width: 48rem; padding: 5rem 1.5rem; text-align: center; }
+  section h2 { font-family: var(--serif); font-size: 2.25rem; font-weight: 300; font-style: italic; color: var(--accent); }
+  section .leaf-rule { margin: 1rem auto 2.5rem; width: 10rem; }
+  .story { font-family: var(--serif); font-size: 1.5rem; line-height: 1.625; }
+  .two { display: grid; gap: 2.5rem; }
+  .big { margin-top: 0.75rem; font-family: var(--serif); font-size: 1.875rem; }
+  .small { margin-top: 0.25rem; font-size: 1.125rem; }
+  .button { margin-top: 1.25rem; display: inline-block; padding: 0.625rem 1.25rem; border: 1px solid var(--accent); border-radius: 9999px; font-size: 0.875rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--accent); text-decoration: none; transition: background-color 0.2s, color 0.2s; }
+  .button:hover { background: var(--accent); color: var(--linen); }
+
+  /* Countdown */
+  #countdown { margin-top: 3.5rem; min-height: 4.5rem; }
+  .countdown-boxes { display: flex; justify-content: center; gap: 0.75rem; }
+  .countdown-box { display: flex; flex-direction: column; align-items: center; min-width: 4.5rem; padding: 0.5rem 0.75rem; border-radius: 0.5rem; background: color-mix(in srgb, var(--accent) 10%, transparent); font-family: var(--serif); }
+  .countdown-box b { font-size: 1.875rem; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .countdown-box span { margin-top: 0.25rem; font-family: "Jost", sans-serif; font-size: 0.7rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--accent); }
+  .countdown-done { color: var(--accent); }
+
+  /* Schedule */
+  .schedule { position: relative; margin: 0 auto; max-width: 28rem; text-align: left; }
+  .schedule::before { content: ""; position: absolute; top: 0.5rem; bottom: 0.5rem; left: 5.25rem; width: 1px; background: color-mix(in srgb, var(--accent) 40%, transparent); }
+  .schedule li { position: relative; display: grid; grid-template-columns: 4.5rem 1fr; column-gap: 1.5rem; padding: 1rem 0; }
+  .schedule li::before { content: ""; position: absolute; top: 1.5rem; left: 5.05rem; width: 0.5rem; height: 0.5rem; border-radius: 9999px; background: var(--accent); }
+  .schedule time { padding-top: 0.25rem; text-align: right; font-size: 0.875rem; letter-spacing: 0.05em; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .schedule .what { font-family: var(--serif); font-size: 1.5rem; }
+  .schedule .desc { margin-top: 0.125rem; font-size: 1rem; }
+
+  /* Gallery */
+  .gallery-wrap { margin: 0 auto; max-width: 64rem; padding: 5rem 1.5rem; }
+  .gallery { columns: 2; column-gap: 1rem; }
+  .gallery li { margin-bottom: 1rem; break-inside: avoid; }
+  .gallery img { width: 100%; border-radius: 1rem; }
+
+  /* Good to know, RSVP, monogram */
+  dl.two { text-align: left; }
+  dd.big { font-size: 1.5rem; }
+  dd.note { margin-top: 0.75rem; font-size: 1.125rem; line-height: 1.625; }
+  .rsvp-by { font-family: var(--serif); font-size: 1.875rem; }
+  .rsvp-contact { margin-top: 1rem; font-size: 1.125rem; }
+  .rsvp-contact a { color: var(--accent); text-underline-offset: 4px; }
+  footer.monogram { display: flex; flex-direction: column; align-items: center; padding: 2.5rem 1.5rem 6rem; }
+  .wreath-box { position: relative; display: grid; place-items: center; width: 10rem; height: 10rem; color: var(--accent); }
+  .wreath { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .initials { position: relative; font-family: var(--serif); font-size: 1.875rem; font-style: italic; color: var(--ink); }
+  .month { margin-top: 1.5rem; font-size: 0.75rem; letter-spacing: 0.4em; text-transform: uppercase; }
+
+  @media (min-width: 640px) {
+    .sprig { width: 14rem; }
+    .names { font-size: 6rem; }
+    .names .and { font-size: 2.25rem; }
+    section h2 { font-size: 3rem; }
+    .story { font-size: 1.7rem; }
+    .two { grid-template-columns: repeat(2, 1fr); }
+    .countdown-boxes { gap: 1rem; }
+    .gallery { columns: 3; }
+  }
+
+  @keyframes reveal { from { opacity: 0; transform: translateY(1.5rem); } to { opacity: 1; transform: none; } }
+  @keyframes spin { to { rotate: 360deg; } }
+  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      .reveal { animation: reveal linear both; animation-timeline: view(); animation-range: entry 0% cover 22%; }
+    }
+    .wreath { animation: spin 120s linear infinite; }
+    .hero-inner { animation: fade-in 1.2s ease-out both; }
+  }
+</style>
+<script type="application/json" id="wc-manifest">
+{
+  "name": "Sage & Linen",
+  "description": "A calm, modern invitation on warm linen with line-drawn leaves, a timeline for the day and plenty of room for your story.",
+  "category": "minimal",
+  "tags": [
+    "modern",
+    "garden",
+    "sage",
+    "botanical",
+    "timeline"
+  ],
+  "priceInPaise": 99900,
+  "sortOrder": 20,
+  "seoTitle": "Sage & Linen – minimal wedding invitation website",
+  "seoDescription": "A modern, minimal online wedding invitation with botanical line art, a timeline of the day, your story, photos and RSVP details.",
+  "share": {
+    "title": "{partnerOne} & {partnerTwo} are getting married",
+    "description": "{weddingDate} · {venueName}",
+    "slug": "{partnerOne}-and-{partnerTwo}"
+  },
+  "schema": {
+    "version": 1,
+    "sections": [
+      {
+        "id": "couple",
+        "label": "The couple",
+        "fields": [
+          {
+            "key": "partnerOne",
+            "type": "text",
+            "label": "First name",
+            "required": true,
+            "maxLength": 40
+          },
+          {
+            "key": "partnerTwo",
+            "type": "text",
+            "label": "Second name",
+            "required": true,
+            "maxLength": 40
+          },
+          {
+            "key": "headline",
+            "type": "text",
+            "label": "Headline",
+            "maxLength": 60,
+            "placeholder": "We're getting married"
+          },
+          {
+            "key": "coverPhoto",
+            "type": "image",
+            "label": "Cover photo",
+            "help": "A landscape photo works best."
+          }
+        ]
+      },
+      {
+        "id": "details",
+        "label": "When & where",
+        "fields": [
+          {
+            "key": "weddingDate",
+            "type": "date",
+            "label": "Date",
+            "required": true
+          },
+          {
+            "key": "ceremonyTime",
+            "type": "time",
+            "label": "Ceremony time"
+          },
+          {
+            "key": "venueName",
+            "type": "text",
+            "label": "Venue",
+            "required": true,
+            "maxLength": 80
+          },
+          {
+            "key": "venueAddress",
+            "type": "textarea",
+            "label": "Address",
+            "maxLength": 300
+          },
+          {
+            "key": "mapUrl",
+            "type": "url",
+            "label": "Google Maps link"
+          }
+        ]
+      },
+      {
+        "id": "story",
+        "label": "Our story",
+        "fields": [
+          {
+            "key": "ourStory",
+            "type": "textarea",
+            "label": "How it started",
+            "maxLength": 1200
+          }
+        ]
+      },
+      {
+        "id": "schedule",
+        "label": "The day",
+        "fields": [
+          {
+            "key": "schedule",
+            "type": "list",
+            "label": "Schedule",
+            "itemLabel": "Moment",
+            "maxItems": 10,
+            "itemFields": [
+              {
+                "key": "time",
+                "type": "time",
+                "label": "Time"
+              },
+              {
+                "key": "title",
+                "type": "text",
+                "label": "What's happening",
+                "required": true,
+                "maxLength": 60
+              },
+              {
+                "key": "description",
+                "type": "text",
+                "label": "Details",
+                "maxLength": 160
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "photos",
+        "label": "Photos",
+        "fields": [
+          {
+            "key": "gallery",
+            "type": "gallery",
+            "label": "Gallery",
+            "maxItems": 9
+          }
+        ]
+      },
+      {
+        "id": "extras",
+        "label": "Good to know",
+        "fields": [
+          {
+            "key": "dressCode",
+            "type": "text",
+            "label": "Dress code",
+            "maxLength": 80
+          },
+          {
+            "key": "giftNote",
+            "type": "textarea",
+            "label": "Gifts",
+            "maxLength": 400
+          }
+        ]
+      },
+      {
+        "id": "rsvp",
+        "label": "RSVP",
+        "fields": [
+          {
+            "key": "rsvpBy",
+            "type": "date",
+            "label": "Please reply by"
+          },
+          {
+            "key": "rsvpContact",
+            "type": "text",
+            "label": "How to reply",
+            "maxLength": 80,
+            "help": "An email address or a phone number."
+          }
+        ]
+      },
+      {
+        "id": "style",
+        "label": "Look & feel",
+        "fields": [
+          {
+            "key": "primaryColor",
+            "type": "color",
+            "label": "Accent colour"
+          },
+          {
+            "key": "showCountdown",
+            "type": "toggle",
+            "label": "Show a countdown"
+          }
+        ]
+      }
+    ]
+  },
+  "defaultData": {
+    "partnerOne": "Meera",
+    "partnerTwo": "Kabir",
+    "headline": "We're getting married",
+    "coverPhoto": null,
+    "weddingDate": "2027-11-20",
+    "ceremonyTime": "16:30",
+    "venueName": "The Glasshouse, Nandi Hills",
+    "venueAddress": "Nandi Hills Road, Bengaluru, Karnataka",
+    "mapUrl": "https://maps.google.com/?q=Nandi+Hills",
+    "ourStory": "We met over a borrowed umbrella on a rainy June evening, and somehow never gave it back. Eight years, two cities and one very opinionated cat later, we're making it official, and we'd love for you to be there.",
+    "schedule": [
+      {
+        "time": "16:00",
+        "title": "Guests arrive",
+        "description": "Welcome drinks in the garden"
+      },
+      {
+        "time": "16:30",
+        "title": "Ceremony",
+        "description": "Under the old banyan tree"
+      },
+      {
+        "time": "18:00",
+        "title": "Dinner",
+        "description": "Long tables beneath the stars"
+      },
+      {
+        "time": "20:00",
+        "title": "Dancing",
+        "description": "Bring your best moves"
+      }
+    ],
+    "gallery": [],
+    "dressCode": "Garden formal. Light colours are welcome.",
+    "giftNote": "Your presence is the only gift we need. If you'd like to bless us, a contribution to our home fund would be warmly appreciated.",
+    "rsvpBy": "2027-10-20",
+    "rsvpContact": "rsvp@meera-and-kabir.example",
+    "primaryColor": "#5b7553",
+    "showCountdown": true
+  }
+}
+</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="sl-sprig" viewBox="0 0 160 120" overflow="visible"><g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M10 110 Q 60 10 150 20"></path><g transform="translate(22.58 87.58) rotate(-7.73)"><path d="M0 0 Q 11 -6.875 22 0 Q 11 6.875 0 0 Z"></path><path d="M0 0 L 17.6 0" stroke-width="0.6"></path></g><g transform="translate(36.47 68.13) rotate(-100.91)"><path d="M0 0 Q 10.017857142857142 -6.2611607142857135 20.035714285714285 0 Q 10.017857142857142 6.2611607142857135 0 0 Z"></path><path d="M0 0 L 16.02857142857143 0" stroke-width="0.6"></path></g><g transform="translate(51.55 51.91) rotate(7.04)"><path d="M0 0 Q 9.035714285714285 -5.647321428571428 18.07142857142857 0 Q 9.035714285714285 5.647321428571428 0 0 Z"></path><path d="M0 0 L 14.457142857142856 0" stroke-width="0.6"></path></g><g transform="translate(67.81 38.94) rotate(-83.96)"><path d="M0 0 Q 8.053571428571429 -5.033482142857142 16.107142857142858 0 Q 8.053571428571429 5.033482142857142 0 0 Z"></path><path d="M0 0 L 12.885714285714286 0" stroke-width="0.6"></path></g><g transform="translate(85.25 29.22) rotate(25.79)"><path d="M0 0 Q 7.071428571428572 -4.419642857142858 14.142857142857144 0 Q 7.071428571428572 4.419642857142858 0 0 Z"></path><path d="M0 0 L 11.314285714285717 0" stroke-width="0.6"></path></g><g transform="translate(103.86 22.73) rotate(-64.20)"><path d="M0 0 Q 6.089285714285714 -3.805803571428571 12.178571428571429 0 Q 6.089285714285714 3.805803571428571 0 0 Z"></path><path d="M0 0 L 9.742857142857144 0" stroke-width="0.6"></path></g><g transform="translate(123.66 19.49) rotate(45.47)"><path d="M0 0 Q 5.107142857142858 -3.191964285714286 10.214285714285715 0 Q 5.107142857142858 3.191964285714286 0 0 Z"></path><path d="M0 0 L 8.171428571428573 0" stroke-width="0.6"></path></g></g></symbol>
+  <symbol id="sl-leaf-rule" viewBox="0 0 240 20" overflow="visible"><g fill="none" stroke="currentColor" stroke-width="1"><line x1="0" y1="10" x2="104" y2="10"></line><path d="M108 10 Q 120 0 132 10 Q 120 20 108 10 Z"></path><line x1="108" y1="10" x2="128" y2="10" stroke-width="0.6"></line><line x1="136" y1="10" x2="240" y2="10"></line></g></symbol>
+  <symbol id="sl-wreath" viewBox="-60 -60 120 120" overflow="visible"><g fill="none" stroke="currentColor" stroke-width="1"><circle r="46" stroke-width="0.8"></circle><g transform="rotate(16.363636363636363) translate(0 -46)"><path transform="rotate(35)" d="M0 0 Q 4 -5 0 -11 Q -4 -5 0 0 Z"></path></g><g transform="rotate(32.72727272727273) translate(0 -46)"><path transform="rotate(-35)" d="M0 0 Q 4 -5 0 -11 Q -4 -5 0 0 Z"></path></g><g transform="rotate(49.09090909090909) translate(0 -46)"><path transform="rotate(35)" d="M0 0 Q 4 -5 0 -11 Q -4 -5 0 0 Z"></path></g><g transform="rotate(65.45454545454545) translate(0 -46)"><path transform="rotate(-35)" d="M0 0 Q 4 -5 0 -11 Q -4 -5 0 0 Z"></path></g><g transform="rotate(81.81818181818181) translate(0 -46)"><path transform="rotate(35)" d="M0 0 Q 4 -5 0 -11 Q -4 -5 0 0 Z"></path></g><g transform="rotate(98.18181818181819) translate(0 -46)"><path transform="rotate(-35)" d="M0 0 Q 4 -5 0 -11 Q -4 -5 0 0 Z"></path></g><g transform="rotate(114.54545454545455) translate(0 -46)"><path transform="rotate(35)" d="M0 0 Q 4 -5 0 -11 Q -4 -5 0 0 Z"></path></g><g transform="rotate(130.9090909090909) translate(0 -46)"><path transform="rotate(-35)" d="M0 0 Q 4 -5 0 -11 Q -4 -5 0 0 Z"></path></g><g transform="rotate(147.27272727272728) translate(0 -46)"><path transform="rotate(35)" d="M0 0 Q 4 -5 0 -11 Q -4 -5 0 0 Z"></path></g><g transform="rotate(163.63636363636363) translate(0 -46)"><path transform="rotate(-35)" d="M0 0 Q 4 -5 0 -11 Q -4 -5 0 0 Z"></path></g><g transform="rotate(180) translate(0 -46)"><path transform="rotate(35)" d="M0 0 Q 4 -5 0 -11 Q -4 -5 0 0 Z"></path></g><g transform="rotate(196.36363636363637) translate(0 -46)"><path transform="rotate(-35)" d="M0 0 Q 4 -5 0 -11 Q -4 -5 0 0 Z"></path></g><g transform="rotate(212.72727272727272) translate(0 -46)"><path transform="rotate(35)" d="M0 0 Q 4 -5 0 -11 Q -4 -5 0 0 Z"></path></g><g transform="rotate(229.0909090909091) translate(0 -46)"><path transform="rotate(-35)" d="M0 0 Q 4 -5 0 -11 Q -4 -5 0 0 Z"></path></g><g transform="rotate(245.45454545454544) translate(0 -46)"><path transform="rotate(35)" d="M0 0 Q 4 -5 0 -11 Q -4 -5 0 0 Z"></path></g><g transform="rotate(261.8181818181818) translate(0 -46)"><path transform="rotate(-35)" d="M0 0 Q 4 -5 0 -11 Q -4 -5 0 0 Z"></path></g><g transform="rotate(278.1818181818182) translate(0 -46)"><path transform="rotate(35)" d="M0 0 Q 4 -5 0 -11 Q -4 -5 0 0 Z"></path></g><g transform="rotate(294.54545454545456) translate(0 -46)"><path transform="rotate(-35)" d="M0 0 Q 4 -5 0 -11 Q -4 -5 0 0 Z"></path></g><g transform="rotate(310.9090909090909) translate(0 -46)"><path transform="rotate(35)" d="M0 0 Q 4 -5 0 -11 Q -4 -5 0 0 Z"></path></g><g transform="rotate(327.27272727272725) translate(0 -46)"><path transform="rotate(-35)" d="M0 0 Q 4 -5 0 -11 Q -4 -5 0 0 Z"></path></g><g transform="rotate(343.6363636363636) translate(0 -46)"><path transform="rotate(35)" d="M0 0 Q 4 -5 0 -11 Q -4 -5 0 0 Z"></path></g></g></symbol>
+</svg>
+<article>
+  <header class="hero">
+    <svg class="sprig top" viewBox="0 0 160 120" aria-hidden="true"><use href="#sl-sprig"/></svg>
+    <svg class="sprig bottom" viewBox="0 0 160 120" aria-hidden="true"><use href="#sl-sprig"/></svg>
+    <div class="hero-inner">
+      <p class="headline">{{ headline | default: "We're getting married" }}</p>
+      <h1 class="names">
+        <span>{% if partnerOne %}{{ partnerOne }}{% else %}<span class="ph">Name</span>{% endif %}</span>
+        <span class="and">and</span>
+        <span>{% if partnerTwo %}{{ partnerTwo }}{% else %}<span class="ph">Name</span>{% endif %}</span>
+      </h1>
+      <svg class="leaf-rule" viewBox="0 0 240 20" aria-hidden="true"><use href="#sl-leaf-rule"/></svg>
+      <p class="date-line">{% if weddingDate %}{{ weddingDate | date_part: "dd" }} · {{ weddingDate | date_part: "mm" }} · {{ weddingDate | date_part: "year" }}{% else %}<span class="ph">Date</span>{% endif %}</p>
+      <p class="venue-line">{% if venueName %}{{ venueName }}{% else %}<span class="ph">Venue</span>{% endif %}</p>
+    </div>
+  </header>
+
+  {% if coverPhoto %}
+  <div class="cover-wrap reveal">
+    <img class="cover" src="{{ coverPhoto.url }}" alt="{% if coverPhoto.alt != "" %}{{ coverPhoto.alt }}{% else %}{{ partnerOne }} and {{ partnerTwo }}{% endif %}">
+  </div>
+  {% endif %}
+
+  {% if ourStory %}
+  <section class="reveal">
+    <h2>Our story</h2>
+    <svg class="leaf-rule" viewBox="0 0 240 20" aria-hidden="true"><use href="#sl-leaf-rule"/></svg>
+    <p class="story pre">{{ ourStory }}</p>
+  </section>
+  {% endif %}
+
+  <section class="reveal">
+    <h2>When &amp; where</h2>
+    <svg class="leaf-rule" viewBox="0 0 240 20" aria-hidden="true"><use href="#sl-leaf-rule"/></svg>
+    <div class="two">
+      <div>
+        <p class="label">When</p>
+        <p class="big">{% if weddingDate %}{{ weddingDate | format_date }}{% else %}<span class="ph">Date</span>{% endif %}</p>
+        {% if ceremonyTime %}<p class="small">Ceremony at {{ ceremonyTime | format_time }}</p>{% endif %}
+      </div>
+      <div>
+        <p class="label">Where</p>
+        <p class="big">{% if venueName %}{{ venueName }}{% else %}<span class="ph">Venue</span>{% endif %}</p>
+        {% if venueAddress %}<p class="small pre">{{ venueAddress }}</p>{% endif %}
+        {% if mapUrl %}<a class="button" href="{{ mapUrl }}" target="_blank" rel="noopener noreferrer">Directions</a>{% endif %}
+      </div>
+    </div>
+    {% if showCountdown != false and weddingDate %}
+    <div id="countdown" data-done="Today's the day!"></div>
+    {% endif %}
+  </section>
+
+  {% if schedule %}
+  <section class="reveal">
+    <h2>The day</h2>
+    <svg class="leaf-rule" viewBox="0 0 240 20" aria-hidden="true"><use href="#sl-leaf-rule"/></svg>
+    <ol class="schedule">
+      {% for item in schedule %}
+      <li class="reveal">
+        <time>{{ item.time | format_time }}</time>
+        <div>
+          <p class="what">{% if item.title %}{{ item.title }}{% else %}<span class="ph">Moment</span>{% endif %}</p>
+          {% if item.description %}<p class="desc">{{ item.description }}</p>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% endif %}
+
+  {% if gallery %}
+  <div class="gallery-wrap">
+    <ul class="gallery">
+      {% for photo in gallery %}
+      <li class="reveal"><img src="{{ photo.url }}" alt="{{ photo.alt }}" loading="lazy"></li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% if dressCode or giftNote %}
+  <section class="reveal">
+    <h2>Good to know</h2>
+    <svg class="leaf-rule" viewBox="0 0 240 20" aria-hidden="true"><use href="#sl-leaf-rule"/></svg>
+    <dl class="two">
+      {% if dressCode %}<div><dt class="label">Dress code</dt><dd class="big">{{ dressCode }}</dd></div>{% endif %}
+      {% if giftNote %}<div><dt class="label">Gifts</dt><dd class="note pre">{{ giftNote }}</dd></div>{% endif %}
+    </dl>
+  </section>
+  {% endif %}
+
+  {% if rsvpBy or rsvpContact %}
+  <section class="reveal">
+    <h2>RSVP</h2>
+    <svg class="leaf-rule" viewBox="0 0 240 20" aria-hidden="true"><use href="#sl-leaf-rule"/></svg>
+    {% if rsvpBy %}<p class="rsvp-by">Kindly reply by {{ rsvpBy | format_date: "medium" }}</p>{% endif %}
+    {% if rsvpContact %}
+      {% assign mail = rsvpContact | mailto_href %}
+      <p class="rsvp-contact">{% if mail != "" %}<a href="{{ mail }}">{{ rsvpContact }}</a>{% else %}{{ rsvpContact }}{% endif %}</p>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <footer class="monogram">
+    <div class="wreath-box">
+      <svg class="wreath" viewBox="-60 -60 120 120" aria-hidden="true"><use href="#sl-wreath"/></svg>
+      <span class="initials">{% assign mono = partnerOne | initials: partnerTwo %}{% if mono != "" %}{{ mono }}{% else %}♡{% endif %}</span>
+    </div>
+    {% if weddingDate %}<p class="month">{{ weddingDate | date_part: "month" }} {{ weddingDate | date_part: "year" }}</p>{% endif %}
+  </footer>
+</article>
+
+<script>
+  // Days, hours and minutes to the ceremony, in the guest's local time.
+  (function () {
+    var box = document.getElementById("countdown");
+    if (!box) return;
+    var data = JSON.parse(document.getElementById("wc-data").textContent);
+    var d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(data.weddingDate || "");
+    if (!d) return;
+    var t = /^(\d{2}):(\d{2})$/.exec(data.ceremonyTime || "");
+    var target = new Date(+d[1], +d[2] - 1, +d[3], t ? +t[1] : 12, t ? +t[2] : 0).getTime();
+    function render() {
+      var minutes = Math.max(0, Math.floor((target - Date.now()) / 60000));
+      if (minutes === 0) {
+        box.innerHTML = "";
+        var p = document.createElement("p");
+        p.className = "countdown-done";
+        p.textContent = box.getAttribute("data-done");
+        box.appendChild(p);
+        return;
+      }
+      var parts = [[Math.floor(minutes / 1440), "Days"], [Math.floor((minutes % 1440) / 60), "Hours"], [minutes % 60, "Minutes"]];
+      box.setAttribute("role", "timer");
+      box.setAttribute("aria-label", parts[0][0] + " days, " + parts[1][0] + " hours and " + parts[2][0] + " minutes to go");
+      box.innerHTML = '<div class="countdown-boxes">' + parts.map(function (p) {
+        return '<div class="countdown-box"><b>' + p[0] + "</b><span>" + p[1] + "</span></div>";
+      }).join("") + "</div>";
+    }
+    render();
+    setInterval(render, 60000);
+  })();
+</script>
+</body>
+</html>

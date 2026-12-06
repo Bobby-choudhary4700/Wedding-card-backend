@@ -1,7 +1,8 @@
 import request from 'supertest';
 import { createTestApp, type TestApp } from './utils/test-app.js';
+import { templateHtml } from './utils/test-template.js';
 
-/** Test templates use this componentKey prefix, so cleanup can't touch real ones. */
+/** Test templates use this slug prefix, so cleanup can't touch real ones. */
 const PREFIX = 'e2e-tpl-';
 
 const schema = {
@@ -24,18 +25,18 @@ describe('Templates (e2e)', () => {
   beforeAll(async () => {
     t = await createTestApp();
     await t.prisma.template.deleteMany({
-      where: { componentKey: { startsWith: PREFIX } },
+      where: { slug: { startsWith: PREFIX } },
     });
     const base = {
       schema,
       defaultData: { brideName: 'Priya' },
+      html: templateHtml({ schema, defaultData: { brideName: 'Priya' } }),
       tags: [] as string[],
     };
     await t.prisma.template.createMany({
       data: [
         {
           ...base,
-          componentKey: `${PREFIX}marigold`,
           slug: `${PREFIX}marigold`,
           name: 'E2E Marigold Zxq',
           description: 'Festive e2e design',
@@ -46,7 +47,6 @@ describe('Templates (e2e)', () => {
         },
         {
           ...base,
-          componentKey: `${PREFIX}linen`,
           slug: `${PREFIX}linen`,
           name: 'E2E Linen Zxq',
           description: 'Calm e2e design',
@@ -56,7 +56,6 @@ describe('Templates (e2e)', () => {
         },
         {
           ...base,
-          componentKey: `${PREFIX}hidden`,
           slug: `${PREFIX}hidden`,
           name: 'E2E Hidden Zxq',
           description: 'Inactive e2e design',
@@ -70,7 +69,7 @@ describe('Templates (e2e)', () => {
 
   afterAll(async () => {
     await t.prisma.template.deleteMany({
-      where: { componentKey: { startsWith: PREFIX } },
+      where: { slug: { startsWith: PREFIX } },
     });
     await t.app.close();
   });
@@ -90,7 +89,6 @@ describe('Templates (e2e)', () => {
     ]);
     expect(res.body.items[0]).toEqual({
       slug: `${PREFIX}marigold`,
-      componentKey: `${PREFIX}marigold`,
       name: 'E2E Marigold Zxq',
       description: 'Festive e2e design',
       category: 'indian',

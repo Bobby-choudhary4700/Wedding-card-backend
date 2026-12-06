@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, rm, stat } from 'node:fs/promises';
+import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -45,7 +45,8 @@ export interface ConfirmedMedia {
   url: string;
 }
 
-type Mode = 'r2' | 'local' | 'disabled';
+export type StorageMode = 'r2' | 'local' | 'disabled';
+type Mode = StorageMode;
 
 /**
  * Photo uploads for invitations. Files go straight from the browser to
@@ -376,14 +377,67 @@ export class MediaService {
     }
   }
 
-  /** Serves a confirmed development upload. Unknown or unconfirmed keys 404. */
-  async openLocalFile(
-    key: string,
-  ): Promise<{ stream: Readable; media: Media }> {
+  /**
+   * Serves a development file: a confirmed customer photo, or a design's
+   * asset (templates/…). Unknown or unconfirmed keys 404.
+   */
+  async openLocalFile(key: string): Promise<{
+    stream: Readable;
+    mimeType: string;
+    sizeBytes: number;
+    isTemplateAsset: boolean;
+  }> {
     if (this.mode !== 'local') throw notFound('NOT_FOUND', 'Not found');
+    if (key.startsWith('templates/')) {
+      const asset = await this.prisma.templateAsset.findUnique({
+        where: { key },
+      });
+      if (!asset) throw notFound('NOT_FOUND', 'Not found');
+      return {
+        stream: createReadStream(this.localPath(asset.key)),
+        mimeType: asset.mimeType,
+        sizeBytes: asset.sizeBytes,
+        isTemplateAsset: true,
+      };
+    }
     const media = await this.prisma.media.findUnique({ where: { key } });
     if (!media?.confirmedAt) throw notFound('NOT_FOUND', 'Not found');
-    return { stream: createReadStream(this.localPath(media.key)), media };
+    return {
+      stream: createReadStream(this.localPath(media.key)),
+      mimeType: media.mimeType,
+      sizeBytes: media.sizeBytes,
+      isTemplateAsset: false,
+    };
+  }
+
+  /** 'r2', 'local' (development without R2) or 'disabled' (production without R2). */
+  get storageMode(): Mode {
+    return this.mode;
+  }
+
+  /**
+   * Stores a file the API received itself (design assets, which admins
+   * upload through the API rather than with a presigned URL).
+   */
+  async writeFile(
+    key: string,
+    body: Buffer,
+    contentType: string,
+  ): Promise<void> {
+    if (this.mode === 'r2') {
+      await this.storage.putObject(key, body, contentType);
+      return;
+    }
+    if (this.mode === 'local') {
+      const file = this.localPath(key);
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, body);
+      return;
+    }
+    throw new BadRequestException({
+      code: 'UPLOADS_UNAVAILABLE',
+      message: 'File storage is not configured',
+    });
   }
 
   // ── helpers ──────────────────────────────────────────────────────────

@@ -9,10 +9,15 @@ import {
   Patch,
   Post,
   Query,
+  Res,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import type { Response } from 'express';
 import { z } from 'zod';
 import type { AuthUser } from '../auth/auth.types.js';
 import { CurrentUser, Public } from '../auth/decorators/auth.decorators.js';
+import { TemplatePagesService } from '../templates/template-pages.service.js';
+import { sendPage } from '../templates/templates.controller.js';
 import {
   InvitationsService,
   type InvitationDetail,
@@ -43,6 +48,7 @@ const slugQuery = z.object({
 });
 const slugBody = z.object({ slug: z.string().trim().toLowerCase().max(80) });
 const publishBody = z.object({ allowIndex: z.boolean().optional() });
+const previewBody = z.object({ data: z.record(z.string(), z.unknown()) });
 
 /** The signed-in customer's own invitations. */
 @Controller('invitations')
@@ -69,6 +75,18 @@ export class InvitationsController {
     @Param('id', { schema: idParam }) id: string,
   ): Promise<InvitationDetail> {
     return this.invitations.getForUser(user.id, id);
+  }
+
+  /** The editor's live preview: unsaved content rendered into the design. */
+  @Throttle({ default: { limit: 240, ttl: 60_000 } })
+  @Post(':id/preview')
+  @HttpCode(HttpStatus.OK)
+  preview(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: idParam }) id: string,
+    @Body({ schema: previewBody }) body: z.infer<typeof previewBody>,
+  ): Promise<{ html: string }> {
+    return this.invitations.preview(user.id, id, body.data);
   }
 
   /** Editor autosave. */
@@ -114,7 +132,10 @@ export class InvitationsController {
 @Public()
 @Controller('public/invitations')
 export class PublicInvitationsController {
-  constructor(private readonly invitations: InvitationsService) {}
+  constructor(
+    private readonly invitations: InvitationsService,
+    private readonly pages: TemplatePagesService,
+  ) {}
 
   @Get(':slug')
   // Customers expect edits to show up at once, so don't let anything cache it for long.
@@ -123,5 +144,19 @@ export class PublicInvitationsController {
     @Param('slug', { schema: z.string().max(80) }) slug: string,
   ): Promise<PublicInvitation> {
     return this.invitations.getPublic(slug.toLowerCase());
+  }
+
+  /**
+   * The invitation page itself (HTML), which the frontend serves at
+   * https://<slug>.<invite host>/. Rendered fresh on every visit, so edits
+   * show at once. Its CSP sandboxes it.
+   */
+  @Get(':slug/page')
+  async page(
+    @Param('slug', { schema: z.string().max(80) }) slug: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const { html, csp } = await this.pages.renderLive(slug.toLowerCase());
+    sendPage(res, html, csp, 'public, max-age=0, must-revalidate');
   }
 }

@@ -6,6 +6,7 @@ import {
   testEmail,
   type TestApp,
 } from './utils/test-app.js';
+import { templateHtml } from './utils/test-template.js';
 
 const TPL = 'e2e-tpl-pub';
 const schema = {
@@ -51,7 +52,7 @@ describe('Publishing & public invitations (e2e)', () => {
       .join('; ');
     const userId: string = res.body.user.id;
     const template = await t.prisma.template.findUniqueOrThrow({
-      where: { componentKey: TPL },
+      where: { slug: TPL },
     });
     const order = await t.prisma.order.create({
       data: {
@@ -84,11 +85,11 @@ describe('Publishing & public invitations (e2e)', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    await t.prisma.template.deleteMany({ where: { componentKey: TPL } });
+    await t.prisma.template.deleteMany({ where: { slug: TPL } });
     await t.prisma.template.create({
       data: {
-        componentKey: TPL,
         slug: TPL,
+        html: templateHtml({ schema, defaultData: complete, share }),
         name: 'E2E Publish Design',
         description: 'Used by the publishing e2e tests',
         category: 'minimal',
@@ -103,7 +104,7 @@ describe('Publishing & public invitations (e2e)', () => {
 
   afterAll(async () => {
     await deleteTestUsers(t.prisma);
-    await t.prisma.template.deleteMany({ where: { componentKey: TPL } });
+    await t.prisma.template.deleteMany({ where: { slug: TPL } });
     await t.app.close();
   });
 
@@ -197,7 +198,6 @@ describe('Publishing & public invitations (e2e)', () => {
         .expect(200);
       expect(guest.body).toEqual({
         slug,
-        componentKey: TPL,
         data: complete,
         share,
         allowIndex: true,

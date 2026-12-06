@@ -12,7 +12,7 @@ A website that sells **editable online wedding invitation templates**. Couples p
 
 **Roles**
 - **User:** browses, buys, edits and publishes invitations, and manages them from a dashboard.
-- **Admin:** manages the catalog (names, prices, visibility), orders and refunds, and customers, at `/admin`. New designs are still added by developers (component + manifest) and arrive through the seed.
+- **Admin:** manages the catalog (names, prices, visibility), orders and refunds, and customers, at `/admin`, and adds new designs there as single HTML pages (Phase 9).
 
 **Repos**
 - Frontend: `Wedding-Card` (Next.js)
@@ -27,7 +27,7 @@ These defaults are what the plan is built on. Change any of them before the phas
 | # | Decision | Default in this plan | Affects |
 |---|---|---|---|
 | 1 | Pricing model | One-time payment per template, unlimited edits, no expiry | Phase 4 |
-| 2 | Output | Hosted invite page at `/i/<slug>` (no HTML download) | Phase 6 |
+| 2 | Output | Hosted invite page, since Phase 9 on its own subdomain `https://<slug>.<invite host>/` (no HTML download) | Phase 6, 9 |
 | 3 | Pay before or after editing | **Pay first, then edit** (your original flow). Alternative: edit free and pay to publish | Phase 4–5 |
 | 4 | Who builds templates | Developers write them as React components | Phase 2 |
 | 5 | Currency | INR only | Phase 4 |
@@ -51,7 +51,7 @@ Landing (/)
                                               └─► payment verified on the server
                                                     └─► Invitation created
                                                           └─► Editor (/dashboard/invitations/[id]/edit)
-                                                                └─► Publish → /i/[slug]
+                                                                └─► Publish → https://<slug>.<host>/
 ```
 
 The dashboard (`/dashboard`) lists the user's invitations (drafts and published) and their orders, with a link back to browse.
@@ -74,14 +74,9 @@ Browser ──► R2 (direct upload with presigned PUT; files served from the CD
 
 ### 4.1 Template system (the core idea)
 
-A template has two halves that share a `componentKey`:
+Since Phase 9 a design is **one HTML page** (a Liquid template) stored in `Template.html`, with its files in `TemplateAsset`. The page carries a manifest block with the editable fields (`schema`), sample content (`defaultData`), share text and catalog defaults. Admins add designs in the dashboard; the starter designs live in the backend's `templates/<slug>/`. Details, format and security model: Phase 9 below and the backend's `templates/README.md`.
 
-| Part | Where it lives | What it is |
-|---|---|---|
-| Component | Frontend `src/templates/<componentKey>/index.tsx` | A React component that renders `data` |
-| Manifest | Frontend `src/templates/<componentKey>/manifest.json` → synced to `Template` by the backend seed | Name, category, price, the editable fields and sample content |
-
-A user's invitation stores only `data` (JSON). The **generic editor** reads the schema, builds the form, and shows `<Component data={draft} />` live beside it. The backend validates `data` against the schema on every save.
+A user's invitation stores only `data` (JSON). The **generic editor** reads the schema, builds the form, and shows the page rendered by the API from the draft beside it. The backend validates `data` against the schema on every save, and renders pages (sandboxed) for the catalog, the editor and guests.
 
 **Schema format (v1):**
 
@@ -155,7 +150,7 @@ Field types for v1: `text`, `textarea`, `date`, `time`, `url`, `color`, `select`
 - `POST /media/uploads { invitationId, contentType, size }` creates an unconfirmed `Media` row and returns its id and a presigned PUT URL. The signature covers Content-Type and Content-Length. Only `image/jpeg|png|webp` up to 5 MB are allowed.
 - The browser PUTs the file straight to R2.
 - `POST /media/:id/confirm` checks the file arrived at the declared size and sets `confirmedAt`. A later cleanup job deletes uploads that were never confirmed.
-- Key layout: `users/<userId>/invitations/<invitationId>/<mediaId>.<ext>`. Template assets use `templates/<componentKey>/…`.
+- Key layout: `users/<userId>/invitations/<invitationId>/<mediaId>.<ext>`. Template assets use `templates/<templateId>/<sha12>-<name>` (new content, new key, cached forever).
 - Files are served from a public custom domain on the bucket (`NEXT_PUBLIC_CDN_URL`).
 
 ### 4.5 SEO
@@ -177,7 +172,8 @@ Field types for v1: `text`, `textarea`, `date`, `time`, `url`, `color`, `select`
 | `User` | An account | `role` (`USER`/`ADMIN`), optional `passwordHash` (Google-only accounts), `googleId`, `emailVerified`, `deletedAt` (anonymised; the row stays for its orders) |
 | `Session` | One signed-in device | Hashed refresh secret, plus `previousTokenHash`/`rotatedAt` for race-safe rotation; `expiresAt`, `lastUsedAt` |
 | `VerificationToken` | Email-verify and password-reset links | `type` enum (`EMAIL_VERIFY`/`PASSWORD_RESET`), hashed, single-use (`usedAt`) |
-| `Template` | A design for sale | `slug`, `componentKey`, `category`, `priceInPaise`, `schema` + `schemaVersion`, `defaultData`, optional `share` patterns, `isActive`, `sortOrder`, R2 `thumbnailKey`/`previewImageKeys` |
+| `TemplateAsset` | A file a design uses | `templateId`, `name` (unique per design), `key`, `mimeType`, `sizeBytes` |
+| `Template` | A design for sale | `slug`, `html` (the page with its manifest), `category`, `priceInPaise`, `schema` + `schemaVersion`, `defaultData`, optional `share` patterns, `isActive`, `sortOrder`, R2 `thumbnailKey`/`previewImageKeys` |
 | `Order` | One purchase attempt | `amountInPaise` copied from the template, `status` (`CREATED`/`PAID`/`REFUNDED`), unique `razorpayOrderId`, `razorpayPaymentId` and `razorpayRefundId`; `refundedAt`, `refundedById` |
 | `Invitation` | A customer's invitation, one per paid order | Unique `orderId` and `slug`, `data` JSON, `status` (`DRAFT`/`PUBLISHED`), `allowIndex`, `publishedAt` |
 | `Media` | An uploaded photo | Belongs to an invitation (cascade delete), unique storage `key`, `confirmedAt` set once the file arrives |
@@ -211,8 +207,17 @@ All routes are prefixed `/v1`. 🔓 = public, 🔒 = logged in, 👑 = admin.
 | GET | `/templates?category=&q=&sort=&page=` | 🔓 |
 | GET | `/templates/categories` | 🔓 |
 | GET | `/templates/:slug` | 🔓 (includes schema + defaultData) |
+| GET | `/templates/:slug/page` | 🔓 the design rendered with its sample content (HTML, sandbox CSP, framable by the frontend only) |
 | GET | `/admin/templates` | 👑 every design (hidden ones too) with paid-order counts, plus the category list |
 | PATCH | `/admin/templates/:id` | 👑 catalog fields only: `name`, `description`, `category`, `tags`, `priceInPaise`, `isActive`, `sortOrder`, `seoTitle`, `seoDescription` (strict: anything else is a 400) |
+| POST | `/admin/templates/check` | 👑 `{ html, templateId? }` → `{ ok, problems, warnings, manifest, assetNames }`. Nothing is saved |
+| POST | `/admin/templates/preview` | 👑 `{ html, templateId?, data? }` → `{ html, warnings }`; 400 `TEMPLATE_INVALID` |
+| POST | `/admin/templates` | 👑 `{ html, slug, name, description, category, tags?, priceInPaise }` → `{ id, slug }`. Created hidden; 409 `TEMPLATE_SLUG_TAKEN` |
+| GET | `/admin/templates/:id` | 👑 catalog fields, `html`, `assets`, `missingAssets`, `paidOrders`, `invitations` |
+| PUT | `/admin/templates/:id/html` | 👑 `{ html }`. 409 `TEMPLATE_INCOMPATIBLE` (lists invitations) if existing content would stop validating |
+| DELETE | `/admin/templates/:id` | 👑 409 `TEMPLATE_HAS_ORDERS` if it was ever ordered |
+| PUT | `/admin/templates/:id/assets/:name` | 👑 raw file body; type from the extension (images, fonts, audio, video, js, css), ≤ 60 per design. `thumbnail.*` becomes the catalog picture |
+| DELETE | `/admin/templates/:id/assets/:name` | 👑 |
 
 **Orders & payments**
 | Method | Path | |
@@ -237,11 +242,13 @@ All routes are prefixed `/v1`. 🔓 = public, 🔒 = logged in, 👑 = admin.
 |---|---|---|
 | GET | `/invitations` | 🔒 (mine) |
 | GET | `/invitations/:id` | 🔒 owner |
+| POST | `/invitations/:id/preview` | 🔒 owner. `{ data }` (unsaved, ≤ 200 kB) → `{ html }` for the editor's sandboxed preview |
 | PATCH | `/invitations/:id` | 🔒 owner. `{ title?, data?, baseUpdatedAt? }`; draft validation, own photos only, ≤ 200 kB, 409 `STALE_INVITATION` if `baseUpdatedAt` is outdated |
-| PATCH | `/invitations/:id/slug` | 🔒 owner. Checks the slug is unique |
+| PATCH | `/invitations/:id/slug` | 🔒 owner. Checks the slug is unique and not reserved (409 `SLUG_RESERVED`: `www`, `api`, `admin`, …) |
 | GET | `/invitations/slug-available?slug=` | 🔒 `{ slug, available, reason? }`; your own current link counts as available |
 | POST | `/invitations/:id/publish`, `/unpublish` | 🔒 owner |
-| GET | `/public/invitations/:slug` | 🔓 published only |
+| GET | `/public/invitations/:slug` | 🔓 published only (JSON, for the OG image) |
+| GET | `/public/invitations/:slug/page` | 🔓 the published invitation as HTML, with its sandbox CSP and share tags |
 
 **Media**
 | Method | Path | |
@@ -250,7 +257,9 @@ All routes are prefixed `/v1`. 🔓 = public, 🔒 = logged in, 👑 = admin.
 | POST | `/media/:id/confirm` | 🔒 owner. Checks the file arrived at the declared size → `{ id, url }` |
 | DELETE | `/media/:id` | 🔒 owner |
 | PUT | `/media/local/:id?token=` | 🔓 dev only: the local stand-in for the R2 PUT (HMAC token) |
-| GET | `/media/files/*key` | 🔓 dev only: serves confirmed local uploads |
+| GET | `/media/files/*key` | 🔓 dev only: serves confirmed local uploads and template assets |
+
+Every state-changing request whose `Origin` header isn't `FRONTEND_URL` gets 403 `FORBIDDEN_ORIGIN` (requests without `Origin`, such as webhooks and server calls, pass).
 
 **Ops:** `GET /health` 🔓
 
@@ -272,7 +281,10 @@ All routes are prefixed `/v1`. 🔓 = public, 🔒 = logged in, 👑 = admin.
 | `/dashboard/orders` | Dynamic, noindex | Order history |
 | `/dashboard/account` | Dynamic, noindex | Profile, password |
 | `/admin`, `/admin/orders[/id]`, `/admin/users[/id]`, `/admin/templates[/id]` | Dynamic, noindex | Admin dashboard (404 for non-admins) |
-| `/i/[slug]` | Dynamic + cache, noindex default | The published invitation |
+| `https://<slug>.<invite host>/` | Route handler (`app/invite-page/[slug]`, via `proxy.ts`), noindex default | The published invitation, streamed from the API |
+| `/i/[slug]` | Redirect | Old links redirect to the subdomain |
+| `/invite-og/[slug]` | Route handler | The share picture (og:image) of a published invitation |
+| `/admin/templates/new` | Dynamic, noindex | Add a design: paste or open HTML, check, preview, create |
 
 **Editor playground**
 - **Desktop:** a form panel on the left, built from the schema sections as an accordion, and a live preview on the right with a mobile/desktop toggle. **Mobile:** tabs to switch between Edit and Preview.
@@ -311,6 +323,8 @@ R2_ACCESS_KEY_ID=
 R2_SECRET_ACCESS_KEY=
 R2_BUCKET=
 R2_PUBLIC_URL=
+INVITE_HOST=                # invitations at https://<slug>.<host> (empty = FRONTEND_URL's host without www.)
+TEMPLATES_DIR=templates     # starter designs for pnpm db:seed / templates:check
 ```
 
 **Frontend `.env.local`**
@@ -318,6 +332,7 @@ R2_PUBLIC_URL=
 NEXT_PUBLIC_SITE_URL=http://localhost:3000
 API_URL=http://localhost:4000      # used by the /api rewrite and server components
 NEXT_PUBLIC_CDN_URL=
+NEXT_PUBLIC_INVITE_HOST=           # must match the API's INVITE_HOST
 ```
 
 ---
@@ -453,11 +468,51 @@ Each phase ends with something working that can be demoed. Tick tasks off as the
 > - Edit catalog fields in the admin, not through the API directly: only the admin's Server Action refreshes the site's catalog cache at once. Otherwise changes appear when the cache expires (minutes).
 > - A deleted customer's access token stays valid for up to 15 minutes, but `/auth/me` already returns 401, so the site treats them as signed out.
 
+### Phase 9 — HTML templates managed by admins (code done 2026-12-05; browser check and deploy steps open)
+
+**Why:** the owner wants admins to add designs from the dashboard, without a developer. A design is now **one HTML page with Liquid placeholders**, stored in the database, instead of a React component in the frontend. This replaces the React template system completely: the two starter designs are ported to HTML, and `src/templates/` in the frontend goes away. Invitations move to their **own subdomain**: `https://<slug>.<invite host>` (for example `https://raj-weds-khushi.xyz.com`).
+
+**Template format** (full guide: backend `templates/README.md`)
+- A complete HTML document (`<head>` and `<body>` required), up to 600 kB, with its CSS inline.
+- The fields, sample content and share text sit in the page itself, in `<script type="application/json" id="wc-manifest">{ "schema", "defaultData", "share"?, catalog defaults? }</script>`. It uses the schema format v1, unchanged, and the same validator.
+- Placeholders are **Liquid** (LiquidJS, the language of Shopify themes): `{{ brideName }}`, `{% for event in events %}`, `{% if coverPhoto %}`. Every output is HTML-escaped. Extra filters: `format_date`, `date_part`, `format_time`, `tel_href`, `mailto_href`, `safe_url`, `initials`, `or` (placeholder text for blank fields in drafts), `asset_url`.
+- Images, fonts, music and scripts the design needs are uploaded as **template assets** and referenced with `{{ 'flower.png' | asset_url }}`. Google Fonts are allowed; nothing else external loads (CSP).
+- JavaScript is allowed (countdowns, animations). Scripts read the content from `<script type="application/json" id="wc-data">`, which the platform adds. Placeholders inside `<script>` or `on*=` attributes are rejected, and so are `include`, `render`, `layout` and `block`. `raw` still escapes.
+
+**Security model**
+- Admins (trusted) write the HTML; customers (untrusted) only supply data, which is always escaped and validated against the schema.
+- Every rendered page is served with a CSP that **sandboxes** it (`sandbox allow-scripts allow-popups …`, opaque origin) and allows only inline scripts and styles, the asset CDN, Google Fonts and Google Maps/YouTube frames. `connect-src 'none'`, so a design can't call any API or track guests. Sandboxed pages can't read or set cookies, so a design can't touch the main site's session even though invitations share its parent domain.
+- The editor and admin previews use `<iframe sandbox="allow-scripts …" srcdoc>`; the catalog preview loads the API page (sandboxed by its CSP header) in an iframe.
+- The API rejects state-changing requests whose `Origin` isn't `FRONTEND_URL` (same-site CSRF defence, now that subdomains exist).
+
+**Backend**
+- [x] `Template`: drop `componentKey`, add `html`; new `TemplateAsset` (`templateId`, `name`, `key`, `mimeType`, `sizeBytes`)
+- [x] `template-html.ts` (`analyzeTemplate`, `renderPage`) and `TemplatePagesService`: parse (manifest block, Liquid, static checks, unknown variables and asset names), validate (schema, sample data publishable, share placeholders, test renders with sample and with empty data) and render (`sample`, `preview`, `live` modes; head injection: CSP meta, title/description/OG/robots in live mode, `wc-data`; a small "made with" footer in live mode)
+- [x] Rendered pages: `GET /templates/:slug/page` (sample), `GET /public/invitations/:slug/page` (live), `POST /invitations/:id/preview { data }` (editor, draft data)
+- [x] Admin: `POST /admin/templates/check { html }` (problems + detected fields, no save), `POST /admin/templates/preview { html, data? }`, `POST /admin/templates` (create, hidden until made visible), `PUT /admin/templates/:id/html` (replace; refused if existing invitations would no longer validate), `DELETE /admin/templates/:id` (only without orders), assets: `PUT /admin/templates/:id/assets/:name` (raw body), `DELETE …/assets/:name`, thumbnail = asset named `thumbnail.*`
+- [x] Starter designs live in the backend repo: `templates/<slug>/template.html` + `templates/<slug>/assets/`. `pnpm db:seed` syncs them (code-owned: html, schema, sample data, share, assets; catalog fields only on create). `pnpm templates:check` validates them. `TEMPLATES_DIR` now defaults to `./templates`.
+- [x] Reserved invitation links (`www`, `api`, `admin`, …), since links are now subdomains
+- [x] `INVITE_HOST` env (default: `FRONTEND_URL`'s host without `www.`)
+- [x] Tests: escaping (no HTML injection from data), static checks, CSP headers, admin create/replace/assets/delete, previews, Origin check
+
+**Frontend**
+- [x] `proxy.ts`: requests to `<slug>.<NEXT_PUBLIC_INVITE_HOST>` are rewritten to `/invite-page/<slug>` (a route handler that streams the API's live page with its headers); every other path on an invitation host is a 404. `/i/<slug>` on the main site redirects to the subdomain.
+- [x] Editor preview: sandboxed `srcdoc` iframe fed by `POST /invitations/:id/preview` (debounced, double-buffered so it doesn't flash, scroll position kept)
+- [x] Catalog preview and design page use the rendered sample page; thumbnails come from the API (`thumbnail.*` asset)
+- [x] Admin: `/admin/templates/new` (paste or choose an HTML file, check, preview, create), and on each design: replace HTML, assets, catalog picture, delete
+- [x] Remove `src/templates/` (React designs, registry, renderers), `/dev/templates`, the editor frame page; move the schema types to `@/lib/template-schema`
+- [x] Invite links everywhere use `inviteUrl(slug)` (subdomain)
+- [x] Privacy Policy: invitation pages may load fonts from Google Fonts
+
+> **Notes:** the starter designs (Royal Marigold, Sage & Linen) were ported to Liquid HTML with their ornaments as inline SVG symbols, and their thumbnails moved to `templates/<slug>/assets/thumbnail.webp`. Rendered pages get their sandbox from a CSP header (live and sample pages) or the iframe's `sandbox` attribute plus a `<meta>` CSP (`srcdoc` previews). Template asset files are served with `Cross-Origin-Resource-Policy: cross-origin` and `Access-Control-Allow-Origin: *`, because sandboxed pages have an opaque origin (in production, the R2 bucket's CORS must allow GET from any origin, for fonts). `pnpm thumbnails` now screenshots the API's sample pages into `thumbnails/` for upload. Tests: 124 unit, 109 e2e (16 new in `test/html-templates.e2e-spec.ts`).
+
+**Deploying:** the invite host needs a wildcard DNS record and a wildcard domain on Vercel (`*.xyz.com`, which needs Vercel's nameservers). Locally, `http://<slug>.localhost:3000` works without any setup in Chrome, Edge and Firefox.
+
 ---
 
 ## 10. Testing strategy
 
-- **Backend (done):** unit tests (106) for auth, signatures, `schemaToZod`, logging and more; e2e tests (93, Vitest + Supertest against the local database) for auth, templates, orders and webhooks, the editor and uploads, publishing, hardening and the admin API.
+- **Backend (done):** unit tests (124) for auth, signatures, `schemaToZod`, the template engine (escaping, static checks, CSP), logging and more; e2e tests (109, Vitest + Supertest against the local database) for auth, templates, orders and webhooks, the editor and uploads, publishing, hardening, the admin API, and HTML designs (admin flow, rendered pages and their CSP, previews, reserved links, the Origin check).
 - **Frontend (not done yet):** component tests for the form generator, and a Playwright test for the main path: browse → buy → (Razorpay stubbed or test mode) → edit → publish. So far each phase was checked with ad-hoc headless-Chrome scripts (see HANDOFF.md).
 - Use Razorpay **test mode** keys everywhere until launch.
 

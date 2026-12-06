@@ -63,8 +63,8 @@ The app refuses to start if a required environment variable is missing or invali
 | `pnpm db:migrate --name <change>` | Create and apply a migration from `prisma/schema.prisma` |
 | `pnpm db:deploy` | Apply pending migrations (CI/production) |
 | `pnpm db:generate` / `pnpm db:studio` | Regenerate the Prisma client / open Prisma Studio |
-| `pnpm db:seed` | Sync templates from the frontend manifests, and create or refresh the admin user |
-| `pnpm templates:check` | Validate every template manifest (no database needed) |
+| `pnpm db:seed` | Sync the starter designs in `templates/`, and create or refresh the admin user |
+| `pnpm templates:check` | Validate the starter designs (no database needed) |
 
 ## Project layout
 
@@ -111,16 +111,21 @@ It doesn't run when `NODE_ENV=test`.
 
 ## Templates
 
-Each template's manifest (fields, sample content, name, price) lives next to its React component in the frontend, at `src/templates/<key>/manifest.json`.
-`pnpm db:seed` validates every manifest and syncs it into the `Template` table. It reads `TEMPLATES_DIR`, default `../Wedding-Card/src/templates`, so check out both repos side by side.
+A design is **one HTML page** (a Liquid template) with a manifest block for its fields and sample content, plus uploaded files. **How to write one: [templates/README.md](templates/README.md).**
 
-The manifest's name, description, category, tags, price, order, visibility and SEO text are only **starting values**: once a design exists, the admin dashboard owns them and the seed leaves them alone (it still syncs the slug, schema, sample data, share text and thumbnail). To copy them from the manifests again, run `SEED_RESET_CATALOG=1 pnpm db:seed`.
+- **Admins add designs** in the dashboard (`/admin/templates/new`): paste the HTML, check it, preview it, create it (hidden), upload its files, then make it visible.
+- **Starter designs** live in this repo, in `templates/<slug>/template.html` and `templates/<slug>/assets/`. `pnpm db:seed` syncs them (`TEMPLATES_DIR`, default `./templates`) and `pnpm templates:check` validates them. Uploading their files needs R2, or writes to `LOCAL_UPLOADS_DIR` locally.
+
+The manifest's name, description, category, tags, price, order and SEO text are only **starting values**: once a design exists, the admin dashboard owns them and the seed leaves them alone (it still syncs the page, schema, sample data, share text, files and thumbnail). To copy them from the manifests again, run `SEED_RESET_CATALOG=1 pnpm db:seed`.
+
+Every rendered page (catalog sample, editor preview, live invitation) is served with a CSP that **sandboxes** it: no origin, no cookies, no network requests, only its own files, Google Fonts and map/video frames. Customer content is always HTML-escaped.
 
 | Method & path | Notes |
 |---|---|
 | `GET /v1/templates?category=&q=&sort=&page=&pageSize=` | Active templates. `sort`: `featured` (default), `newest`, `price-asc`, `price-desc` |
 | `GET /v1/templates/categories` | Every category, with how many templates it has |
 | `GET /v1/templates/:slug` | One template, including its schema and sample data. `404 TEMPLATE_NOT_FOUND` |
+| `GET /v1/templates/:slug/page` | The design rendered with its sample content (HTML) |
 
 ## Payments (Razorpay)
 
@@ -150,8 +155,11 @@ Photos go straight from the browser to storage: `POST /v1/media/uploads` gives a
 
   ```json
   [{ "AllowedOrigins": ["http://localhost:3000", "https://your-site.example"],
-     "AllowedMethods": ["PUT"], "AllowedHeaders": ["content-type"], "MaxAgeSeconds": 3600 }]
+     "AllowedMethods": ["PUT"], "AllowedHeaders": ["content-type"], "MaxAgeSeconds": 3600 },
+   { "AllowedOrigins": ["*"], "AllowedMethods": ["GET"], "MaxAgeSeconds": 86400 }]
   ```
+
+  The second rule lets invitation pages load fonts from the bucket: they're sandboxed, so their origin is `null` and only `*` matches.
 
 | Method & path | Notes |
 |---|---|
@@ -165,10 +173,14 @@ Photos go straight from the browser to storage: `POST /v1/media/uploads` gives a
 | Method & path | Notes |
 |---|---|
 | `GET /v1/invitations/slug-available?slug=` | Is this link free (and well-formed)? |
-| `PATCH /v1/invitations/:id/slug` | `{ slug }` → 409 `SLUG_TAKEN` if someone has it |
+| `PATCH /v1/invitations/:id/slug` | `{ slug }` → 409 `SLUG_TAKEN` if someone has it, `SLUG_RESERVED` for `www`, `api`, `admin`, … |
 | `POST /v1/invitations/:id/publish` | `{ allowIndex? }`. 400 `VALIDATION_ERROR` lists the missing required fields |
 | `POST /v1/invitations/:id/unpublish` | Back to draft; the link stops working |
-| `GET /v1/public/invitations/:slug` | Public: the published content, for `/i/<slug>` on the site |
+| `POST /v1/invitations/:id/preview` | `{ data }` → `{ html }`: the editor's preview of unsaved content |
+| `GET /v1/public/invitations/:slug` | Public: the published content (JSON, used by the share image) |
+| `GET /v1/public/invitations/:slug/page` | Public: the invitation page guests see at `https://<slug>.<INVITE_HOST>/` |
+
+Invitations live on subdomains: `https://<slug>.<INVITE_HOST>/` (`INVITE_HOST` defaults to `FRONTEND_URL`'s host without `www.`; locally `http://<slug>.localhost:3000`). Because subdomains are same-site, the API refuses state-changing requests whose `Origin` isn't `FRONTEND_URL` (403 `FORBIDDEN_ORIGIN`).
 
 ## Auth endpoints
 
@@ -191,7 +203,7 @@ Admins sign in on the site as usual and open `/admin` (an **Admin** link appears
 
 - **Refunds** are full refunds through Razorpay. They delete the customer's invitation and photos, email the customer, and can't be undone. They're idempotent: a retry or double click never refunds twice. Refunds made in the Razorpay dashboard are picked up by the refund webhooks.
 - **Deleting an account** (when a customer asks; the Privacy Policy promises it within 30 days) deletes invitations, photos and sign-ins and anonymises the user. Orders stay as records for tax purposes. Admin accounts can't be deleted this way.
-- **Designs**: edit name, description, price, category, tags, visibility, order and SEO text. Save through the admin page, which also refreshes the site's catalog cache. A hidden design can't be bought, but invitations made with it keep working.
+- **Designs**: add new ones (HTML pages, see [Templates](#templates)), replace a design's page (refused if customers' invitations would stop validating), upload its files, and edit name, description, price, category, tags, visibility, order and SEO text. A hidden design can't be bought, but invitations made with it keep working. Designs nobody has ordered can be deleted.
 
 | Method & path | Notes |
 |---|---|
@@ -199,7 +211,10 @@ Admins sign in on the site as usual and open `/admin` (an **Admin** link appears
 | `GET /v1/admin/orders?status=&q=&page=` | `status`: `completed` (default), `paid`, `refunded`, `abandoned`, `all` |
 | `GET /v1/admin/orders/:id`, `POST /v1/admin/orders/:id/refund` | Detail; full refund |
 | `GET /v1/admin/users?q=&page=`, `GET /v1/admin/users/:id`, `DELETE /v1/admin/users/:id` | Customers; delete an account |
-| `GET /v1/admin/templates`, `PATCH /v1/admin/templates/:id` | Designs; catalog fields only |
+| `GET /v1/admin/templates`, `PATCH /v1/admin/templates/:id` | Designs; catalog fields |
+| `POST /v1/admin/templates/check`, `POST /v1/admin/templates/preview` | Check / preview a page (nothing saved) |
+| `POST /v1/admin/templates`, `GET /v1/admin/templates/:id`, `PUT /v1/admin/templates/:id/html`, `DELETE /v1/admin/templates/:id` | Create (hidden), detail, replace the page, delete (only without orders) |
+| `PUT /v1/admin/templates/:id/assets/:name`, `DELETE …` | Upload a file (raw body) / delete it. `thumbnail.*` is the catalog picture |
 
 ## Deploying
 
@@ -207,7 +222,7 @@ The API and Postgres run on **Render** (`render.yaml`), the site on **Vercel**. 
 
 ### 1. Before you start
 
-- A domain for the site, e.g. `your-site.example`, and one for photos, e.g. `cdn.your-site.example`.
+- A domain for the site, e.g. `your-site.example`, and one for photos, e.g. `cdn.your-site.example`. Invitations use subdomains of the site (`raj-weds-khushi.your-site.example`), so the domain needs a **wildcard DNS record** (`*.your-site.example`) pointing at Vercel.
 - **Cloudflare R2:** a bucket, an API token with read/write on it, and the bucket connected to the photo domain (bucket → Settings → Custom domains). Add the CORS rule from [Photo uploads](#photo-uploads) with your site's origin.
 - **SMTP** from any email provider (Resend, Postmark, Brevo, Amazon SES, …), as an `smtps://` URL.
 - **Razorpay** test keys and a webhook secret you make up.
@@ -222,7 +237,7 @@ The API refuses to start in production without SMTP, R2 and all three Razorpay v
 
 ### 3. Seed the designs and the admin user
 
-Designs come from the frontend's manifests, so the seed runs from your machine, where both repos sit side by side:
+The seed runs from your machine: it creates the admin user and syncs the starter designs in `templates/`.
 
 1. Render → `wedding-db` → **Access Control**: add your current IP.
 2. Copy the database's **External** connection string, then, in this repo:
@@ -234,10 +249,10 @@ Designs come from the frontend's manifests, so the seed runs from your machine, 
    pnpm db:seed
    ```
 
-   With the R2 values set, catalog thumbnails are uploaded too.
+   The R2 values are needed to upload the designs' files.
 3. Remove your IP from the access list again (the next Blueprint sync also resets it).
 
-Repeat this whenever a design is added or its price changes, until the admin dashboard exists.
+After that, add and edit designs in the admin dashboard; run the seed again only when a starter design in `templates/` changes.
 
 ### 4. Site on Vercel
 
@@ -248,8 +263,9 @@ Import the `Wedding-Card` repo and set these (Production) environment variables 
 | `API_URL` | `https://wedding-api.onrender.com` (your Render address, no trailing slash) |
 | `NEXT_PUBLIC_SITE_URL` | `https://your-site.example` |
 | `NEXT_PUBLIC_CDN_URL` | `https://cdn.your-site.example` |
+| `NEXT_PUBLIC_INVITE_HOST` | Optional, same as the API's `INVITE_HOST` (default: the site's host without `www.`) |
 
-Then add your domain under the project's **Domains**.
+Then add your domain under the project's **Domains**, plus the wildcard `*.your-site.example` for invitations. Vercel issues wildcard certificates only when the domain uses Vercel's nameservers.
 
 ### 5. Connect the pieces
 

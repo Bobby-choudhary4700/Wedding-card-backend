@@ -16,6 +16,7 @@ import {
   testEmail,
   type TestApp,
 } from './utils/test-app.js';
+import { templateHtml } from './utils/test-template.js';
 
 /** Reports the request id seen inside a handler, after the JSON body was parsed. */
 @Public()
@@ -40,11 +41,14 @@ describe('Hardening (e2e)', () => {
 
   beforeAll(async () => {
     t = await createTestApp([RequestIdProbeController]);
-    await t.prisma.template.deleteMany({ where: { componentKey: TPL } });
+    await t.prisma.template.deleteMany({ where: { slug: TPL } });
     await t.prisma.template.create({
       data: {
-        componentKey: TPL,
         slug: TPL,
+        html: templateHtml({
+          schema: { version: 1, sections: [] },
+          defaultData: {},
+        }),
         name: 'E2E Hardening Design',
         description: 'Used by the hardening e2e tests',
         category: 'minimal',
@@ -58,7 +62,7 @@ describe('Hardening (e2e)', () => {
 
   afterAll(async () => {
     await deleteTestUsers(t.prisma);
-    await t.prisma.template.deleteMany({ where: { componentKey: TPL } });
+    await t.prisma.template.deleteMany({ where: { slug: TPL } });
     await rm(uploadsDir, { recursive: true, force: true });
     await t.app.close();
   });
@@ -138,7 +142,7 @@ describe('Hardening (e2e)', () => {
         data: { email: testEmail('cleanup'), name: 'Priya' },
       });
       const template = await t.prisma.template.findUniqueOrThrow({
-        where: { componentKey: TPL },
+        where: { slug: TPL },
       });
       const order = await t.prisma.order.create({
         data: {
@@ -266,7 +270,7 @@ describe('Hardening (e2e)', () => {
       });
       // A second invitation of the same user references the first one's photo.
       const template = await t.prisma.template.findUniqueOrThrow({
-        where: { componentKey: TPL },
+        where: { slug: TPL },
       });
       const order = await t.prisma.order.create({
         data: {

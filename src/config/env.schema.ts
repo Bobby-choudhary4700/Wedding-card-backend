@@ -21,6 +21,21 @@ export const envSchema = z
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     FRONTEND_URL: z.url(),
     /**
+     * Published invitations live at https://<slug>.<INVITE_HOST>, e.g.
+     * "xyz.com" (needs a wildcard DNS record) or "localhost:3000" locally.
+     * Defaults to FRONTEND_URL's host without a leading "www.".
+     */
+    INVITE_HOST: z.preprocess(
+      blankToUndefined,
+      z
+        .string()
+        .regex(
+          /^[a-z0-9.-]+(:\d+)?$/,
+          'must be a host name like xyz.com or localhost:3000',
+        )
+        .optional(),
+    ),
+    /**
      * Express "trust proxy" setting, so `req.ip` is the real client IP behind
      * the Next.js rewrite or a load balancer (rate limiting keys on it).
      * "loopback" fits local dev, where Next and Nest run on the same machine.

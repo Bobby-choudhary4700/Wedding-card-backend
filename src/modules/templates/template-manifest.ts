@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { CATEGORY_SLUGS } from './template-categories.js';
+import { schemaToZod, templateSchemaSchema } from './template-schema.js';
 
 /** "{brideName} & {groomName} are getting married": placeholders are field keys. */
 const pattern = z.string().min(1).max(160);
@@ -18,28 +20,36 @@ export type TemplateShare = z.infer<typeof shareSchema>;
 export function placeholdersIn(text: string): string[] {
   return [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
 }
-import { CATEGORY_SLUGS } from './template-categories.js';
-import { schemaToZod, templateSchemaSchema } from './template-schema.js';
+
+/** Kebab-case design slugs: they appear in catalog URLs. */
+export const templateSlugSchema = z
+  .string()
+  .regex(
+    /^[a-z0-9]+(-[a-z0-9]+)*$/,
+    'use lowercase letters, numbers and single hyphens',
+  )
+  .min(3)
+  .max(60);
 
 /**
- * A template's manifest.json, which lives next to its React component in the
- * frontend (src/templates/<componentKey>/manifest.json). `pnpm db:seed` syncs
- * manifests into the Template table.
+ * The manifest a design's HTML carries in
+ * `<script type="application/json" id="wc-manifest">`: its editable fields,
+ * sample content and share text, plus optional catalog defaults.
+ *
+ * Catalog fields (name, price, …) are optional here. The admin dashboard
+ * asks for them when a design is uploaded (pre-filled from the manifest), and
+ * the starter designs in templates/ must have them, because the seed creates
+ * designs from them (see template-sync.ts).
  */
 export const templateManifestSchema = z
   .strictObject({
-    componentKey: z
-      .string()
-      .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'must be kebab-case'),
-    slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'must be kebab-case'),
-    name: z.string().min(2).max(60),
-    description: z.string().min(20).max(500),
-    category: z.enum(CATEGORY_SLUGS),
-    tags: z.array(z.string().min(1).max(30)).max(12).default([]),
+    name: z.string().min(2).max(80).optional(),
+    description: z.string().min(10).max(600).optional(),
+    category: z.enum(CATEGORY_SLUGS).optional(),
+    tags: z.array(z.string().min(1).max(30)).max(12).optional(),
     /** INR in paise: 149900 is ₹1,499. */
-    priceInPaise: z.int().min(0).max(10_000_000),
-    sortOrder: z.int().default(0),
-    isActive: z.boolean().default(true),
+    priceInPaise: z.int().min(100).max(10_000_000).optional(),
+    sortOrder: z.int().min(-1000).max(1000).optional(),
     seoTitle: z.string().max(70).optional(),
     seoDescription: z.string().max(160).optional(),
     schema: templateSchemaSchema,

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { TEMPLATE_CATEGORIES } from '../templates/template-categories.js';
+import { MAX_HTML_BYTES } from '../templates/template-html.js';
+import { templateSlugSchema } from '../templates/template-manifest.js';
 
 export const adminIdParamSchema = z.string().regex(/^[a-z0-9]{10,40}$/);
 
@@ -44,31 +46,71 @@ const categorySlugs = TEMPLATE_CATEGORIES.map((c) => c.slug) as [
   ...string[],
 ];
 
-/** Catalog fields an admin may change. Schema and sample data belong to the code. */
+/** Catalog fields: they belong to the admin (the seed sets them only on create). */
+const catalogFields = {
+  name: z.string().trim().min(2).max(80),
+  description: z.string().trim().min(10).max(600),
+  category: z.enum(categorySlugs),
+  tags: z
+    .array(
+      z
+        .string()
+        .trim()
+        .toLowerCase()
+        .regex(
+          /^[a-z0-9][a-z0-9 -]{0,29}$/,
+          'letters, numbers, spaces and hyphens',
+        ),
+    )
+    .max(12),
+  /** ₹1 to ₹1,00,000. Whole paise only. */
+  priceInPaise: z.number().int().min(100).max(10_000_000),
+  isActive: z.boolean(),
+  sortOrder: z.number().int().min(-1000).max(1000),
+  seoTitle: z.string().trim().max(70).nullable(),
+  seoDescription: z.string().trim().max(160).nullable(),
+};
+
+/** Catalog fields an admin may change. The HTML is replaced separately. */
 export const updateTemplateSchema = z
-  .strictObject({
-    name: z.string().trim().min(2).max(80),
-    description: z.string().trim().min(10).max(600),
-    category: z.enum(categorySlugs),
-    tags: z
-      .array(
-        z
-          .string()
-          .trim()
-          .toLowerCase()
-          .regex(
-            /^[a-z0-9][a-z0-9 -]{0,29}$/,
-            'letters, numbers, spaces and hyphens',
-          ),
-      )
-      .max(12),
-    /** ₹1 to ₹1,00,000. Whole paise only. */
-    priceInPaise: z.number().int().min(100).max(10_000_000),
-    isActive: z.boolean(),
-    sortOrder: z.number().int().min(-1000).max(1000),
-    seoTitle: z.string().trim().max(70).nullable(),
-    seoDescription: z.string().trim().max(160).nullable(),
-  })
+  .strictObject(catalogFields)
   .partial()
   .refine((v) => Object.keys(v).length > 0, 'Nothing to update');
 export type UpdateTemplateInput = z.infer<typeof updateTemplateSchema>;
+
+/** A design's page source. Checked in full by analyzeTemplate. */
+const html = z
+  .string()
+  .min(1, 'Paste or choose the HTML file')
+  .max(MAX_HTML_BYTES, `The page can be up to ${MAX_HTML_BYTES / 1000} kB`);
+
+export const checkTemplateSchema = z.strictObject({
+  html,
+  /** An existing design, so its uploaded assets count as present. */
+  templateId: adminIdParamSchema.optional(),
+});
+export type CheckTemplateInput = z.infer<typeof checkTemplateSchema>;
+
+export const previewTemplateSchema = z.strictObject({
+  html,
+  templateId: adminIdParamSchema.optional(),
+  /** Defaults to the manifest's sample content. */
+  data: z.record(z.string(), z.unknown()).optional(),
+});
+export type PreviewTemplateInput = z.infer<typeof previewTemplateSchema>;
+
+/** A new design. It starts hidden, so assets can be uploaded and checked first. */
+export const createTemplateSchema = z.strictObject({
+  html,
+  slug: templateSlugSchema,
+  name: catalogFields.name,
+  description: catalogFields.description,
+  category: catalogFields.category,
+  tags: catalogFields.tags.default([]),
+  priceInPaise: catalogFields.priceInPaise,
+});
+export type CreateTemplateInput = z.infer<typeof createTemplateSchema>;
+
+export const replaceTemplateHtmlSchema = z.strictObject({ html });
+
+export const assetNameParamSchema = z.string().min(1).max(90);

@@ -10,6 +10,7 @@ import {
   testEmail,
   type TestApp,
 } from './utils/test-app.js';
+import { templateHtml } from './utils/test-template.js';
 
 const WEBHOOK_SECRET = 'e2e_webhook_secret';
 const TPL = 'e2e-tpl-admin';
@@ -163,11 +164,11 @@ describe('Admin dashboard API (e2e)', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    await t.prisma.template.deleteMany({ where: { componentKey: TPL } });
+    await t.prisma.template.deleteMany({ where: { slug: TPL } });
     const template = await t.prisma.template.create({
       data: {
-        componentKey: TPL,
         slug: TPL,
+        html: templateHtml({ schema, defaultData: { brideName: 'Sample' } }),
         name: 'E2E Admin Design',
         description: 'Used by the admin e2e tests',
         category: 'minimal',
@@ -188,7 +189,7 @@ describe('Admin dashboard API (e2e)', () => {
       where: { userId: { in: anonymisedIds } },
     });
     await t.prisma.user.deleteMany({ where: { id: { in: anonymisedIds } } });
-    await t.prisma.template.deleteMany({ where: { componentKey: TPL } });
+    await t.prisma.template.deleteMany({ where: { slug: TPL } });
     await t.prisma.webhookEvent.deleteMany({
       where: { id: { startsWith: 'evt_e2e_adm' } },
     });
@@ -598,21 +599,26 @@ describe('Admin dashboard API (e2e)', () => {
         data: { name: 'Admin Name', priceInPaise: 77700, isActive: false },
       });
       const manifest = {
-        componentKey: TPL,
-        slug: TPL,
         name: 'Manifest Name',
         description: 'Used by the admin e2e tests, from the manifest',
         category: 'minimal' as const,
         tags: [],
         priceInPaise: PRICE,
-        sortOrder: 0,
-        isActive: true,
-        schema: { ...schema, sections: schema.sections } as never,
+        schema: schema as never,
         defaultData: { brideName: 'Changed sample' },
       };
-      const loaded = [{ dir: '', manifest, thumbnailFile: null }];
+      const loaded = [
+        {
+          slug: TPL,
+          dir: '',
+          html: templateHtml(manifest),
+          manifest,
+          assets: [],
+        },
+      ];
+      const store = { put: async () => {}, delete: async () => {} };
 
-      await syncTemplates(t.prisma as never, loaded);
+      await syncTemplates(t.prisma as never, loaded, store);
       let row = await t.prisma.template.findUniqueOrThrow({
         where: { id: templateId },
       });
@@ -622,17 +628,23 @@ describe('Admin dashboard API (e2e)', () => {
         isActive: false,
         defaultData: { brideName: 'Changed sample' },
       });
+      expect(row.html).toContain('Changed sample');
 
-      await syncTemplates(t.prisma as never, loaded, new Map(), {
+      await syncTemplates(t.prisma as never, loaded, store, {
         resetCatalog: true,
       });
       row = await t.prisma.template.findUniqueOrThrow({
         where: { id: templateId },
       });
+      // Visibility stays the admin's call even on a reset.
       expect(row).toMatchObject({
         name: 'Manifest Name',
         priceInPaise: PRICE,
-        isActive: true,
+        isActive: false,
+      });
+      await t.prisma.template.update({
+        where: { id: templateId },
+        data: { isActive: true },
       });
     });
   });

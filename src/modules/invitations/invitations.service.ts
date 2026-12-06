@@ -12,6 +12,7 @@ import {
 } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { MediaService } from '../media/media.service.js';
+import { TemplatePagesService } from '../templates/template-pages.service.js';
 import type { TemplateShare } from '../templates/template-manifest.js';
 import {
   schemaToZod,
@@ -28,7 +29,9 @@ export interface InvitationSummary {
   createdAt: string;
   updatedAt: string;
   publishedAt: string | null;
-  template: { slug: string; name: string; componentKey: string };
+  /** Where guests open it: https://<slug>.<invite host>/ (live only once published). */
+  url: string;
+  template: { slug: string; name: string; thumbnailUrl: string | null };
 }
 
 export interface InvitationDetail extends InvitationSummary {
@@ -43,7 +46,6 @@ export interface InvitationDetail extends InvitationSummary {
 /** What a guest's browser gets: the page content, and nothing about the owner. */
 export interface PublicInvitation {
   slug: string;
-  componentKey: string;
   data: Record<string, unknown>;
   share: TemplateShare | null;
   allowIndex: boolean;
@@ -51,7 +53,10 @@ export interface PublicInvitation {
   updatedAt: string;
 }
 
-/** Public links: /i/<slug>. 3–60 lowercase letters, digits and single hyphens. */
+/**
+ * Public links are subdomains: https://<slug>.<invite host>. 3–60 lowercase
+ * letters, digits and single hyphens, which is also a valid DNS label.
+ */
 export const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){2,59}$/;
 
 export interface UpdateInvitationInput {
@@ -61,13 +66,58 @@ export interface UpdateInvitationInput {
   baseUpdatedAt?: string;
 }
 
+/** Subdomains the site may need itself, so customers can't take them. */
+export const RESERVED_SLUGS = new Set([
+  'www',
+  'api',
+  'app',
+  'admin',
+  'dashboard',
+  'login',
+  'mail',
+  'email',
+  'smtp',
+  'imap',
+  'pop',
+  'webmail',
+  'cdn',
+  'static',
+  'assets',
+  'media',
+  'files',
+  'images',
+  'img',
+  'help',
+  'support',
+  'blog',
+  'status',
+  'docs',
+  'dev',
+  'staging',
+  'test',
+  'demo',
+  'preview',
+  'invite',
+  'invites',
+  'ns1',
+  'ns2',
+  'ftp',
+  'shop',
+  'store',
+  'account',
+  'billing',
+  'pay',
+  'payments',
+  'auth',
+]);
+
 /** Saved content above this size is refused. Real invitations are a few KB. */
 const MAX_DATA_BYTES = 200_000;
 
 type WithTemplate = Invitation & {
   template: Pick<
     Template,
-    'slug' | 'name' | 'componentKey' | 'schema' | 'share'
+    'slug' | 'name' | 'thumbnailKey' | 'schema' | 'share'
   >;
 };
 
@@ -75,7 +125,7 @@ const templateSelect = {
   select: {
     slug: true,
     name: true,
-    componentKey: true,
+    thumbnailKey: true,
     schema: true,
     share: true,
   },
@@ -86,6 +136,7 @@ export class InvitationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly media: MediaService,
+    private readonly pages: TemplatePagesService,
   ) {}
 
   /**
@@ -118,12 +169,43 @@ export class InvitationsService {
       include: { template: templateSelect },
       orderBy: { createdAt: 'desc' },
     });
-    return rows.map(toSummary);
+    return rows.map((row) => this.toSummary(row));
   }
 
   /** The caller's own invitation. Someone else's id gets the same 404 as a missing one. */
   async getForUser(userId: string, id: string): Promise<InvitationDetail> {
-    return toDetail(await this.findOwn(userId, id));
+    return this.toDetail(await this.findOwn(userId, id));
+  }
+
+  /**
+   * The editor's live preview: the design rendered with unsaved content.
+   * Nothing is stored. The content isn't schema-checked (it may be a
+   * half-typed draft), but rendering only ever uses well-formed values.
+   */
+  async preview(
+    userId: string,
+    id: string,
+    data: Record<string, unknown>,
+  ): Promise<{ html: string }> {
+    if (Buffer.byteLength(JSON.stringify(data)) > MAX_DATA_BYTES) {
+      throw new BadRequestException({
+        code: 'DATA_TOO_LARGE',
+        message: 'This invitation has too much content to preview',
+      });
+    }
+    const own = await this.prisma.invitation.findFirst({
+      where: { id, userId },
+      select: {
+        template: { select: { id: true, html: true, updatedAt: true } },
+      },
+    });
+    if (!own) {
+      throw new NotFoundException({
+        code: 'INVITATION_NOT_FOUND',
+        message: 'Invitation not found',
+      });
+    }
+    return { html: await this.pages.renderPreview(own.template, data) };
   }
 
   /**
@@ -183,6 +265,9 @@ export class InvitationsService {
           'Use 3–60 lowercase letters, numbers and single hyphens (like priya-weds-arjun)',
       };
     }
+    if (RESERVED_SLUGS.has(slug)) {
+      return { slug, available: false, reason: 'This link is reserved' };
+    }
     const taken = await this.prisma.invitation.findUnique({
       where: { slug },
       select: { userId: true },
@@ -206,6 +291,12 @@ export class InvitationsService {
         },
       ]);
     }
+    if (RESERVED_SLUGS.has(slug)) {
+      throw new ConflictException({
+        code: 'SLUG_RESERVED',
+        message: 'This link is reserved',
+      });
+    }
     try {
       await this.prisma.invitation.update({ where: { id }, data: { slug } });
     } catch (error) {
@@ -223,7 +314,7 @@ export class InvitationsService {
     return this.getForUser(userId, id);
   }
 
-  /** Makes the invitation public at /i/<slug>, once every required detail is filled in. */
+  /** Makes the invitation public at its link, once every required detail is filled in. */
   async publish(
     userId: string,
     id: string,
@@ -274,7 +365,6 @@ export class InvitationsService {
     }
     return {
       slug: row.slug,
-      componentKey: row.template.componentKey,
       data: row.data as Record<string, unknown>,
       share: (row.template.share as TemplateShare | null) ?? null,
       allowIndex: row.allowIndex,
@@ -323,6 +413,36 @@ export class InvitationsService {
     return data;
   }
 
+  private toSummary(row: WithTemplate): InvitationSummary {
+    return {
+      id: row.id,
+      title: row.title,
+      slug: row.slug,
+      status: row.status,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+      publishedAt: row.publishedAt?.toISOString() ?? null,
+      url: this.pages.inviteUrl(row.slug),
+      template: {
+        slug: row.template.slug,
+        name: row.template.name,
+        thumbnailUrl: row.template.thumbnailKey
+          ? this.pages.absoluteFileUrl(row.template.thumbnailKey)
+          : null,
+      },
+    };
+  }
+
+  private toDetail(row: WithTemplate): InvitationDetail {
+    return {
+      ...this.toSummary(row),
+      data: row.data as Record<string, unknown>,
+      schema: row.template.schema as unknown as TemplateSchema,
+      allowIndex: row.allowIndex,
+      share: (row.template.share as TemplateShare | null) ?? null,
+    };
+  }
+
   private async findOwn(userId: string, id: string): Promise<WithTemplate> {
     const row = await this.prisma.invitation.findFirst({
       where: { id, userId },
@@ -336,33 +456,6 @@ export class InvitationsService {
     }
     return row;
   }
-}
-
-function toSummary(row: WithTemplate): InvitationSummary {
-  return {
-    id: row.id,
-    title: row.title,
-    slug: row.slug,
-    status: row.status,
-    createdAt: row.createdAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
-    publishedAt: row.publishedAt?.toISOString() ?? null,
-    template: {
-      slug: row.template.slug,
-      name: row.template.name,
-      componentKey: row.template.componentKey,
-    },
-  };
-}
-
-function toDetail(row: WithTemplate): InvitationDetail {
-  return {
-    ...toSummary(row),
-    data: row.data as Record<string, unknown>,
-    schema: row.template.schema as unknown as TemplateSchema,
-    allowIndex: row.allowIndex,
-    share: (row.template.share as TemplateShare | null) ?? null,
-  };
 }
 
 function validationError(details: { path: string; message: string }[]) {

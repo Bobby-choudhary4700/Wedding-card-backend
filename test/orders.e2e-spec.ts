@@ -7,6 +7,7 @@ import {
   testEmail,
   type TestApp,
 } from './utils/test-app.js';
+import { templateHtml } from './utils/test-template.js';
 
 const KEY_SECRET = 'e2e_key_secret';
 const WEBHOOK_SECRET = 'e2e_webhook_secret';
@@ -107,11 +108,11 @@ describe('Orders & payments (e2e)', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    await t.prisma.template.deleteMany({ where: { componentKey: TPL } });
+    await t.prisma.template.deleteMany({ where: { slug: TPL } });
     await t.prisma.template.create({
       data: {
-        componentKey: TPL,
         slug: TPL,
+        html: templateHtml({ schema, defaultData: { brideName: 'Sample' } }),
         name: 'E2E Order Design',
         description: 'Used by the orders e2e tests',
         category: 'minimal',
@@ -125,7 +126,7 @@ describe('Orders & payments (e2e)', () => {
 
   afterAll(async () => {
     await deleteTestUsers(t.prisma);
-    await t.prisma.template.deleteMany({ where: { componentKey: TPL } });
+    await t.prisma.template.deleteMany({ where: { slug: TPL } });
     await t.prisma.webhookEvent.deleteMany({
       where: { id: { startsWith: 'evt_e2e_' } },
     });
@@ -249,7 +250,7 @@ describe('Orders & payments (e2e)', () => {
         status: 'DRAFT',
         title: 'E2E Order Design invitation',
         data: { brideName: 'Sample' },
-        template: { slug: TPL, componentKey: TPL },
+        template: { slug: TPL },
       });
       expect(inv.body.slug).toMatch(new RegExp(`^${TPL}-[a-z0-9]{8}$`));
 
