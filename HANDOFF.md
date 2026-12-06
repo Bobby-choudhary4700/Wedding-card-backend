@@ -10,7 +10,7 @@ _Last updated: 2026-12-06. Update this file at the end of every working session.
 
 ## 1. Where things stand
 
-Build phases 0 to 8 (PLAN.md §9) are **done in code, tested, and committed locally**. **Phase 9 (HTML designs managed by admins, invitations on subdomains) is done in code and tested, but not committed yet**: it's on branch `phase-9-html-templates` in both repos, as uncommitted changes. The site has not been deployed, and **nothing has been pushed to GitHub**.
+Build phases 0 to 9 (PLAN.md §9) are **done in code, tested, and committed**. Phase 9 (HTML designs managed by admins, invitations on subdomains) is the latest. Branch `phase-9-html-templates`, which contains every phase, is **pushed to GitHub** in both repos (2026-12-06). **`main` on GitHub is still only "Initial commit"**, and the site has not been deployed.
 
 What works end to end locally:
 - **The public site:** home page, catalog and design pages, with SEO and legal pages.
@@ -27,14 +27,13 @@ What's blocked on the owner (not on code) is in §5.
 
 | | Backend (`Wedding-card-backend`) | Frontend (`Wedding-Card`) |
 |---|---|---|
-| Current branch | `phase-9-html-templates` (uncommitted Phase 9 work) | `phase-9-html-templates` (uncommitted Phase 9 work) |
-| Latest commit | `d3acd8d` Phase 8: admin API… | `7114037` Phase 8: admin dashboard |
+| Current branch | `phase-9-html-templates` | `phase-9-html-templates` |
+| Phase 9 commit | `d8904b5` Phase 9: HTML designs managed by admins… | `822c428` Phase 9: admin design workbench… |
 | `main` on GitHub | Only "Initial commit" | Only "Initial commit" |
-| Pushed? | **No**, nothing | **No**, nothing |
+| Pushed? | `phase-9-html-templates` only (tracks `origin`) | `phase-9-html-templates` only (tracks `origin`) |
 
-- **Branches:** there is one branch per phase (`phase-0-setup` … `phase-8-admin`, then `phase-9-html-templates`), and each starts from the previous one.
-- **Phase 9 isn't committed.** Commit it (each repo separately) once the owner asks; the backend's `templates/*/assets/thumbnail.webp` files belong in the commit.
-- **Pending decision:** the owner has twice been asked "merge the phase branches into `main` and push both repos?" and hasn't answered yet. The Render Blueprint deploys from `main`, so this must happen before deploying. Don't push without an explicit yes.
+- **Branches:** there is one branch per phase (`phase-0-setup` … `phase-8-admin`, then `phase-9-html-templates`), and each starts from the previous one. Only the Phase 9 branch is on GitHub; it contains all earlier phases.
+- **Pending decision:** merging into `main`. The owner asked to push the work (done, as the Phase 9 branch) but hasn't said to merge into `main`. The Render Blueprint deploys from `main`, so this must happen before deploying. Don't merge or push to `main` without an explicit yes.
 - **Commits:** end them with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`, and commit each repo separately.
 
 ## 3. Local environment
@@ -76,7 +75,7 @@ What's blocked on the owner (not on code) is in §5.
 
 ## 5. Waiting on the owner
 
-1. **Say yes or no to merging and pushing** (see §2).
+1. **Say yes or no to merging into `main`** (see §2).
 2. **Razorpay:**
    - add test keys and make one test payment;
    - turn on automatic capture;
@@ -122,8 +121,7 @@ What's blocked on the owner (not on code) is in §5.
 
 ## 8. Suggested next steps
 
-1. **Commit Phase 9** when the owner asks (both repos, separately).
-2. **After the owner says yes:** merge `phase-9-html-templates` into `main` in both repos, and push.
-3. **Add frontend tests:** a Playwright smoke test of the main path, with the Razorpay popup stubbed. The ad-hoc scripts from the Phase 5, 6 and 8 browser runs are a starting point.
-4. **Help the owner through deployment** (§5) and check the client IP.
-5. **Optional features**, if the owner wants them: an RSVP form and list for invitations (PLAN.md §5 "Later"), more designs (admins add them in `/admin/templates/new`; see the backend's `templates/README.md`), and partial refunds.
+1. **After the owner says yes:** merge `phase-9-html-templates` into `main` in both repos, and push `main`.
+2. **Add frontend tests:** a Playwright smoke test of the main path, with the Razorpay popup stubbed. The ad-hoc scripts from the Phase 5, 6 and 8 browser runs are a starting point.
+3. **Help the owner through deployment** (§5) and check the client IP.
+4. **Optional features**, if the owner wants them: an RSVP form and list for invitations (PLAN.md §5 "Later"), more designs (admins add them in `/admin/templates/new`; see the backend's `templates/README.md`), and partial refunds.
