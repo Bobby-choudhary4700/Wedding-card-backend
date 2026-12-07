@@ -1,0 +1,1194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starlit Mandir</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aboreto&family=Cormorant:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Cormorant+Upright:wght@400;500;600&family=Gotu&display=swap">
+<!--
+  Starlit Mandir: a story-book invitation in scenes. A lavender night sky
+  with a moving aurora over a hilltop temple, a purple damask invitation, gold
+  oval portrait frames for every event, a paper map card, an envelope that
+  opens, a pink "meet the couple" room, a scalloped RSVP seal, illustrated
+  notes for guests, a jharokha whose shutters open, and a countdown in a
+  dotted night forest. A music-box tune is synthesised in the browser (no
+  audio file). All artwork is original and drawn in SVG below.
+-->
+<style>
+  :root {
+    --primary: {{ primaryColor | default: "#5d2569" }};
+    --cream: #f3ecba;
+    --ivory: #fbf6e4;
+    --lilac: #e6d3ff;
+    --pink: #f290c0;
+    --pink-deep: #e2669f;
+    --magenta: #b5336b;
+    --gold: #d9a845;
+    --night: #1b1235;
+    --serif: "Cormorant", "Cormorant Garamond", Georgia, serif;
+    --upright: "Cormorant Upright", "Cormorant", Georgia, serif;
+    --caps: "Aboreto", "Cormorant Upright", Georgia, serif;
+    --deva: "Gotu", "Cormorant", serif;
+    --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    --damask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cg fill='none' stroke='%23000' stroke-opacity='.2' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M48 6c-9 11-9 25 0 36 9-11 9-25 0-36z'/%3E%3Cpath d='M48 42c-16-3-26 7-28 19 12 0 23-7 28-19zM48 42c16-3 26 7 28 19-12 0-23-7-28-19z'/%3E%3Cpath d='M48 42v48M30 90c4-10 12-14 18-14s14 4 18 14'/%3E%3Cpath d='M0 48c12 0 17 9 17 19M96 48c-12 0-17 9-17 19M0 48c12 0 17-9 17-19M96 48c-12 0-17-9-17-19'/%3E%3C/g%3E%3Cg fill='%23000' fill-opacity='.16'%3E%3Ccircle cx='48' cy='70' r='5'/%3E%3Ccircle cx='0' cy='0' r='7'/%3E%3Ccircle cx='96' cy='0' r='7'/%3E%3Ccircle cx='0' cy='96' r='7'/%3E%3Ccircle cx='96' cy='96' r='7'/%3E%3Cpath d='M10 24c7-5 14-3 16 4-7 4-13 3-16-4zM86 24c-7-5-14-3-16 4 7 4 13 3 16-4z'/%3E%3C/g%3E%3C/svg%3E");
+    --petals: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='none' stroke='%23fff' stroke-opacity='.28' stroke-width='1.4'%3E%3Cpath d='M40 40c-20-30 10-44 22-20 14-24 42-8 18 18 26 8 16 40-14 26 0 30-36 26-26-2-30 6-36-28 0-22z'/%3E%3Cpath d='M120 120c-20-30 10-44 22-20 14-24 42-8 18 18 26 8 16 40-14 26 0 30-36 26-26-2-30 6-36-28 0-22z'/%3E%3Ccircle cx='54' cy='46' r='6'/%3E%3Ccircle cx='134' cy='126' r='6'/%3E%3Cpath d='M100 20c10 10 30 10 40 0M10 120c10 10 30 10 40 0'/%3E%3C/g%3E%3C/svg%3E");
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--night); color: var(--cream); font-family: var(--serif); font-size: 1.15rem; line-height: 1.5; }
+  h1, h2, h3, p, ul, figure { margin: 0; }
+  ul { padding: 0; list-style: none; }
+  img { display: block; max-width: 100%; }
+  a { color: inherit; }
+  button { font: inherit; color: inherit; }
+  .ph { font-style: italic; opacity: 0.5; }
+  .pre { white-space: pre-line; }
+  .col { position: relative; margin: 0 auto; max-width: 30rem; padding: 0 1.5rem; text-align: center; }
+  .caps { font-family: var(--caps); letter-spacing: 0.14em; text-transform: uppercase; }
+  .scene { position: relative; overflow: hidden; }
+
+  /* Scroll-in motion. Only hidden once JavaScript has started, so the page
+     reads fine without it; the editor preview shows everything at once. */
+  .js .ap { opacity: 0; transform: translateY(28px); transition: opacity 0.9s ease, transform 1s cubic-bezier(0.2, 0.7, 0.2, 1); }
+  .js .ap.zoom { transform: scale(0.82); }
+  .js .ap.left { transform: translateX(-36px); }
+  .js .ap.right { transform: translateX(36px); }
+  .js .ap.in { opacity: 1; transform: none; }
+  .js .ap.d1 { transition-delay: 0.12s; } .js .ap.d2 { transition-delay: 0.24s; } .js .ap.d3 { transition-delay: 0.36s; }
+
+  /* ── 1. Night sky over the mandir ─────────────────────────────── */
+  .sky { min-height: 100svh; display: flex; flex-direction: column; background: linear-gradient(180deg, #170f31 0%, #33205c 30%, #6b4f9c 62%, #a98bd2 84%, #c9b2e8 100%); }
+  .stars, .stars-2 { position: absolute; inset: 0; pointer-events: none; }
+  .stars { background-image:
+      radial-gradient(1.2px 1.2px at 12px 18px, #fff 60%, transparent 62%),
+      radial-gradient(1px 1px at 62px 44px, #fff 60%, transparent 62%),
+      radial-gradient(1.6px 1.6px at 96px 12px, #fff7d6 60%, transparent 62%),
+      radial-gradient(1px 1px at 30px 86px, #fff 60%, transparent 62%),
+      radial-gradient(1.3px 1.3px at 84px 102px, #fff 60%, transparent 62%);
+    background-size: 118px 118px; opacity: 0.85; }
+  .stars-2 { background-image:
+      radial-gradient(1px 1px at 20px 30px, #fff 60%, transparent 62%),
+      radial-gradient(2px 2px at 140px 70px, #fff 50%, transparent 60%),
+      radial-gradient(1px 1px at 90px 150px, #e6d3ff 60%, transparent 62%),
+      radial-gradient(1.4px 1.4px at 170px 160px, #fff 60%, transparent 62%);
+    background-size: 197px 197px; opacity: 0.7; }
+  .aurora { position: absolute; left: -20%; right: -20%; top: 6%; height: 52%; pointer-events: none; filter: blur(26px); mix-blend-mode: screen; opacity: 0.75; }
+  .aurora i { position: absolute; display: block; border-radius: 50%; }
+  .aurora i:nth-child(1) { left: 5%; top: 30%; width: 60%; height: 34%; background: radial-gradient(closest-side, rgb(40 240 190 / 0.9), transparent); transform: rotate(-14deg); }
+  .aurora i:nth-child(2) { left: 38%; top: 10%; width: 55%; height: 40%; background: radial-gradient(closest-side, rgb(90 255 170 / 0.75), transparent); transform: rotate(18deg); }
+  .aurora i:nth-child(3) { left: 22%; top: 46%; width: 50%; height: 26%; background: radial-gradient(closest-side, rgb(255 140 220 / 0.55), transparent); }
+  .sky-text { position: relative; z-index: 2; padding: 3.25rem 1.25rem 0; text-align: center; }
+  .invocation-top { font-family: var(--deva); font-size: 0.95rem; color: rgb(243 236 186 / 0.85); }
+  .couple-names { margin-top: 0.75rem; font-family: var(--upright); font-weight: 500; font-size: 2.7rem; line-height: 1.05; letter-spacing: 0.12em; text-transform: uppercase; color: var(--cream); text-shadow: 0 0 22px rgb(255 240 200 / 0.35); }
+  .couple-names span { display: block; }
+  .couple-names .weds { margin: 0.4rem 0; font-family: var(--serif); font-style: italic; font-size: 1.3rem; letter-spacing: 0.06em; text-transform: none; color: var(--lilac); }
+  .sky-date { margin-top: 1.1rem; font-family: var(--caps); font-size: 0.85rem; letter-spacing: 0.32em; color: var(--lilac); }
+  .landscape { position: relative; z-index: 1; display: block; width: 100%; height: auto; margin-top: auto; }
+  .landscape .layer { will-change: transform; }
+  .lantern { transform-box: fill-box; transform-origin: center; }
+  .scroll-hint { position: absolute; z-index: 3; left: 50%; bottom: 1rem; translate: -50% 0; width: 1.5rem; height: 2.4rem; border: 1px solid rgb(243 236 186 / 0.6); border-radius: 1rem; }
+  .scroll-hint::after { content: ""; position: absolute; left: 50%; top: 0.45rem; width: 3px; height: 0.5rem; translate: -50% 0; border-radius: 2px; background: var(--cream); }
+
+  /* ── 2. The invitation, on purple damask ───────────────────────── */
+  .damask { background-color: var(--primary); background-image: var(--noise), var(--damask), radial-gradient(ellipse at 50% 0%, rgb(255 255 255 / 0.1), transparent 60%); padding: 4.5rem 0 4rem; }
+  .medallion { display: block; width: 7.5rem; height: 7.5rem; margin: 0.9rem auto 0; color: var(--cream); }
+  .invocation { font-family: var(--deva); font-size: 0.95rem; }
+  .bless-head { margin-top: 1.4rem; font-size: 1.1rem; }
+  .bless { font-size: 1.1rem; }
+  .bar { width: 2.25rem; height: 1px; margin: 1.1rem auto; background: var(--cream); opacity: 0.7; }
+  .hosts { font-size: 1.15rem; }
+  .invite-word { margin-top: 1.4rem; font-family: var(--upright); font-weight: 400; font-size: 3.4rem; letter-spacing: 0.08em; line-height: 1; }
+  .invite-line { margin-top: 0.6rem; font-size: 1.1rem; }
+  .big-names { margin-top: 2.25rem; font-family: var(--serif); font-weight: 500; font-size: 4.2rem; line-height: 1.05; }
+  .big-names .amp { display: block; font-style: italic; font-size: 3.4rem; color: rgb(243 236 186 / 0.85); }
+  .families { margin-top: 2rem; display: grid; gap: 1rem; font-size: 1.05rem; }
+  .following { margin-top: 2.25rem; font-style: italic; font-size: 1.15rem; }
+
+  /* ── 3. Events in gold oval frames ────────────────────────────── */
+  .events { margin-top: 2.25rem; display: grid; grid-template-columns: 1fr 1fr; gap: 1.75rem 1rem; }
+  .ev { display: flex; flex-direction: column; align-items: center; }
+  .js .ev.ap:nth-child(2n) { transition-delay: 0.15s; }
+  .oval { position: relative; width: 100%; max-width: 10.5rem; aspect-ratio: 3 / 4; }
+  .oval > img, .oval > .art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; clip-path: ellipse(32% 32.6% at 50% 57.5%); }
+  .oval > .art { display: grid; place-items: center; padding-top: 18%; }
+  .oval > .art svg { width: 44%; height: auto; color: #fff7e0; filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.25)); }
+  .oval-frame { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 8px 10px rgb(0 0 0 / 0.35)); }
+  .art.m-marigold { background: radial-gradient(circle at 50% 40%, #ffe08a, #f0a92c 70%); }
+  .art.m-lotus { background: radial-gradient(circle at 50% 40%, #a9d69a, #4f8d5a 75%); }
+  .art.m-moon { background: radial-gradient(circle at 50% 40%, #5a5fae, #26285e 75%); }
+  .art.m-glasses { background: radial-gradient(circle at 50% 40%, #8ec5d9, #2f6f8a 75%); }
+  .art.m-rings { background: radial-gradient(circle at 50% 40%, #f7b6cf, #c45a86 75%); }
+  .art.m-bells { background: radial-gradient(circle at 50% 40%, #9a86d4, #4a3a86 75%); }
+  .art.m-kalash { background: radial-gradient(circle at 50% 40%, #f6b077, #c4572c 75%); }
+  .art.m-diya { background: radial-gradient(circle at 50% 40%, #e05a6e, #8c1730 75%); }
+  .ev h3 { margin-top: 0.5rem; font-family: var(--serif); font-weight: 500; font-size: 1.6rem; line-height: 1.1; }
+  .ev .meta { margin-top: 0.3rem; font-size: 0.85rem; line-height: 1.35; color: rgb(243 236 186 / 0.85); }
+  .ev .dress { margin-top: 0.25rem; font-style: italic; font-size: 0.85rem; color: var(--lilac); }
+  .ev .route { margin-top: 0.35rem; font-size: 0.8rem; font-weight: 600; text-underline-offset: 3px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .js .ev.in .oval-frame { animation: swing 5s ease-in-out infinite; transform-origin: 50% 3%; }
+    .js .ev.in:nth-child(2n) .oval-frame { animation-delay: -2.5s; }
+  }
+
+  /* ── 4. Paper map card ────────────────────────────────────────── */
+  .map-wrap { padding: 3.5rem 0 1rem; }
+  .map-card { position: relative; display: block; width: 12.5rem; margin: 0 auto; padding: 1.6rem 1.25rem 1.4rem; color: #5b2a5f; text-decoration: none; background: var(--ivory) var(--noise);
+    clip-path: polygon(0% 1%, 8% 0%, 17% 1.2%, 26% 0.2%, 35% 1%, 46% 0%, 55% 1.1%, 64% 0.3%, 73% 1%, 83% 0%, 92% 1.2%, 100% 0.4%, 99.2% 10%, 100% 21%, 99% 32%, 100% 44%, 99.3% 56%, 100% 67%, 99% 79%, 100% 90%, 99.4% 100%, 90% 99%, 80% 100%, 70% 99.1%, 60% 100%, 50% 99%, 40% 100%, 30% 99.2%, 20% 100%, 10% 99%, 0% 99.8%, 0.8% 89%, 0% 78%, 1% 66%, 0% 55%, 0.9% 43%, 0% 32%, 1% 21%, 0% 10%);
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.3); transition: transform 0.4s; }
+  .map-card:hover, .map-card:focus-visible { transform: rotate(-2deg) translateY(-4px); outline: none; }
+  .map-card .caps { font-size: 1.05rem; line-height: 1.35; letter-spacing: 0.1em; }
+  .map-card svg { display: block; width: 4.5rem; height: 4.5rem; margin: 1rem auto 0; color: #6a2d6e; }
+  .map-card .venue { margin-top: 0.75rem; font-size: 0.95rem; line-height: 1.3; color: #6d4a6f; }
+  .venue-under { margin-top: 1.4rem; font-size: 1.05rem; }
+
+  /* ── 5. Envelope + message, on pink petals ────────────────────── */
+  .petals { background-color: var(--pink); background-image: var(--noise), var(--petals); padding: 4rem 0 4.5rem; color: #fff; }
+  .envelope { position: relative; width: min(17rem, 78vw); aspect-ratio: 1.42; margin: 1.5rem auto 0; perspective: 900px; }
+  .env-back { position: absolute; z-index: 0; inset: 0; border-radius: 0.4rem; background: #f6b2ce; box-shadow: 0 18px 30px -12px rgb(120 20 70 / 0.5); }
+  .letter { position: absolute; z-index: 1; left: 7%; right: 7%; top: 8%; bottom: 6%; padding: 1rem 0.75rem; border-radius: 0.25rem; background: var(--ivory) var(--noise); color: #7a2a5a; text-align: center; transition: transform 1s cubic-bezier(0.3, 0.8, 0.3, 1) 0.55s; }
+  .letter .caps { font-size: 0.7rem; letter-spacing: 0.25em; color: #b5336b; }
+  .letter .to { margin-top: 0.35rem; font-family: var(--serif); font-style: italic; font-size: 1.35rem; line-height: 1.15; }
+  .env-front { position: absolute; z-index: 2; inset: 0; border-radius: 0.4rem; pointer-events: none; background:
+      linear-gradient(to top right, #f39bc3 50%, transparent 50.5%) left bottom / 51% 100% no-repeat,
+      linear-gradient(to top left, #f39bc3 50%, transparent 50.5%) right bottom / 51% 100% no-repeat; }
+  .env-front::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 58%; background: #f7a6c9; clip-path: polygon(0 100%, 50% 8%, 100% 100%); }
+  .flap { position: absolute; left: 0; right: 0; top: 0; height: 62%; transform-origin: top center; transform-style: preserve-3d; transition: transform 0.8s cubic-bezier(0.5, 0, 0.3, 1); z-index: 3; }
+  .flap::before, .flap::after { content: ""; position: absolute; inset: 0; clip-path: polygon(0 0, 100% 0, 50% 100%); backface-visibility: hidden; }
+  .flap::before { background: #e57aad var(--petals); background-size: 90px; }
+  .flap::after { background: #f6b2ce; transform: rotateX(180deg); clip-path: polygon(0 100%, 100% 100%, 50% 0); }
+  .seal-wax { position: absolute; z-index: 4; left: 50%; top: 62%; width: 2.6rem; height: 2.6rem; translate: -50% -50%; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #e7c06a, #b8862c 70%); color: #6b3c0a; font-family: var(--upright); font-size: 0.95rem; box-shadow: 0 3px 8px rgb(0 0 0 / 0.3); transition: opacity 0.3s; }
+  .envelope.open .flap { transform: rotateX(180deg); z-index: 0; }
+  .envelope.open .seal-wax { opacity: 0; }
+  .envelope.open .letter { transform: translateY(-46%); }
+  .message-title { font-family: var(--serif); font-size: 1.9rem; font-weight: 500; }
+  .message { margin-top: 2.5rem; font-size: 1.12rem; line-height: 1.55; text-shadow: 0 1px 2px rgb(150 30 90 / 0.35); }
+
+  /* ── 6. Meet the couple: a little pink room ───────────────────── */
+  .room-scene { background: #f6a7cb; }
+  .room { position: relative; margin: 0 auto; max-width: 30rem; aspect-ratio: 390 / 470; }
+  .room > i { position: absolute; inset: 0; display: block; }
+  .room .ceil { background: #f8b3d2; clip-path: polygon(0 0, 100% 0, 82% 12%, 18% 12%); }
+  .room .wall-l { background: linear-gradient(90deg, #e9659f, #f08abb); clip-path: polygon(0 0, 18% 12%, 18% 80%, 0 100%); }
+  .room .wall-r { background: linear-gradient(270deg, #e9659f, #f08abb); clip-path: polygon(100% 0, 82% 12%, 82% 80%, 100% 100%); }
+  .room .back { background: linear-gradient(180deg, #fde3ee, #f9cfe1); clip-path: polygon(18% 12%, 82% 12%, 82% 80%, 18% 80%); }
+  .room .floor { background: linear-gradient(180deg, #c99ad0, #b583c4); clip-path: polygon(18% 80%, 82% 80%, 100% 100%, 0 100%); }
+  .room-inner { position: absolute; left: 18%; right: 18%; top: 14%; bottom: 8%; display: flex; flex-direction: column; align-items: center; text-align: center; color: #c2397a; }
+  .room-inner .caps { font-size: 0.7rem; letter-spacing: 0.3em; color: #d2558f; }
+  .room-inner h2 { font-family: var(--serif); font-style: italic; font-weight: 500; font-size: 2.6rem; line-height: 0.95; }
+  .shrine { width: 100%; max-width: 13rem; height: auto; margin-top: 0.4rem; overflow: visible; filter: drop-shadow(0 14px 12px rgb(120 40 90 / 0.35)); }
+  .sparkle { transform-box: fill-box; transform-origin: center; }
+  .about-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; padding: 1.5rem 1.5rem 3rem; max-width: 30rem; margin: 0 auto; color: #7a1f4f; text-align: center; }
+  .about-row .who { font-family: var(--serif); font-size: 1.6rem; font-weight: 600; }
+  .about-row p { font-size: 1rem; }
+
+  /* ── 7. Photos ────────────────────────────────────────────────── */
+  .photos { background-color: var(--pink-deep); background-image: var(--noise), var(--petals); padding: 3rem 0; }
+  .strip { display: flex; gap: 0.75rem; overflow-x: auto; scroll-snap-type: x mandatory; padding: 0 12%; scrollbar-width: none; }
+  .strip::-webkit-scrollbar { display: none; }
+  .strip li { flex: 0 0 76%; max-width: 20rem; scroll-snap-align: center; }
+  .strip img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 1rem; box-shadow: 0 12px 24px -12px rgb(80 0 40 / 0.6); }
+  .dots { display: flex; justify-content: center; gap: 0.4rem; margin-top: 1rem; }
+  .dots button { width: 0.45rem; height: 0.45rem; padding: 0; border: 0; border-radius: 50%; background: rgb(255 255 255 / 0.45); cursor: pointer; }
+  .dots button[aria-current="true"] { background: #fff; transform: scale(1.3); }
+
+  /* ── 8. RSVP seal ─────────────────────────────────────────────── */
+  .rsvp-scene { background-color: var(--pink); background-image: var(--noise), var(--petals); padding: 3.5rem 0 4rem; }
+  .seal { position: relative; display: block; width: min(17.5rem, 80vw); aspect-ratio: 1; margin: 0 auto; color: #fff; text-decoration: none; }
+  .seal svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .seal-text { position: absolute; inset: 18%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .seal-text b { font-family: var(--serif); font-weight: 500; font-size: 1.9rem; line-height: 1.05; }
+  .seal-text span { margin-top: 0.5rem; font-size: 0.85rem; }
+  .seal-text svg { position: static; width: 2.4rem; height: 2.4rem; margin-top: 0.6rem; }
+  .rsvp-info { margin-top: 1.5rem; color: #fff; text-align: center; font-size: 1.05rem; }
+  .rsvp-info a { text-underline-offset: 3px; }
+
+  /* ── 9. Things to know, on magenta damask ─────────────────────── */
+  .magenta { background-color: var(--magenta); background-image: var(--noise), var(--damask); padding: 4.5rem 0 3.5rem; }
+  .big-title { font-family: var(--caps); font-size: 2.3rem; line-height: 1.15; letter-spacing: 0.06em; }
+  .intro { margin-top: 1rem; font-size: 1rem; }
+  .notes { margin-top: 2.25rem; display: grid; grid-template-columns: 1fr 1fr; gap: 1.75rem 1rem; }
+  .note svg { display: block; width: 3.6rem; height: 3.6rem; margin: 0 auto; filter: drop-shadow(0 6px 6px rgb(60 0 20 / 0.3)); }
+  .note h3 { margin-top: 0.6rem; font-family: var(--caps); font-weight: 400; font-size: 1rem; letter-spacing: 0.12em; }
+  .note p { margin-top: 0.3rem; font-size: 0.9rem; line-height: 1.35; }
+  .note .tag { font-weight: 600; word-break: break-word; }
+
+  /* ── 10. Follow: a jharokha whose shutters open ───────────────── */
+  .follow { padding: 3rem 0 4rem; }
+  .follow h2 { font-family: var(--serif); font-weight: 500; font-size: 2.6rem; line-height: 1.05; }
+  .jharokha { display: block; width: 11rem; height: auto; margin: 1.25rem auto 0; overflow: visible; }
+  .shutter { transform-box: fill-box; transition: transform 1.2s cubic-bezier(0.5, 0, 0.2, 1) 0.2s; }
+  .shutter.l { transform-origin: left center; }
+  .shutter.r { transform-origin: right center; }
+  .jharokha.open .shutter.l { transform: scaleX(0.18) skewY(-6deg); }
+  .jharokha.open .shutter.r { transform: scaleX(0.18) skewY(6deg); }
+  .follow-note { margin-top: 1rem; font-size: 0.95rem; }
+  .ring-button { display: inline-grid; place-items: center; width: 3.4rem; height: 3.4rem; margin-top: 1rem; border-radius: 50%; border: 2px solid #fff; color: #fff; box-shadow: 0 0 0 5px rgb(255 255 255 / 0.25); text-decoration: none; }
+  .ring-button svg { width: 1.5rem; height: 1.5rem; }
+  .follow .buttons { display: flex; justify-content: center; gap: 1.5rem; }
+  .follow .buttons small { display: block; margin-top: 0.4rem; font-size: 0.8rem; }
+
+  /* ── 11. Countdown in the night forest ────────────────────────── */
+  .forest { min-height: 70svh; display: flex; flex-direction: column; background: linear-gradient(180deg, #1d1440 0%, #45307a 45%, #7a63b5 100%); }
+  .forest .aurora { top: 0; height: 45%; }
+  .cd-text { position: relative; z-index: 2; padding: 3.5rem 1rem 0; text-align: center; }
+  .cd-text .title { font-family: var(--serif); font-weight: 500; font-size: 2.2rem; }
+  .cd { margin-top: 0.4rem; display: flex; justify-content: center; align-items: flex-start; gap: 0.35rem; font-family: var(--serif); font-weight: 500; }
+  .cd b { display: block; font-size: 2.6rem; line-height: 1; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .cd small { display: block; margin-top: 0.2rem; font-family: var(--caps); font-size: 0.55rem; letter-spacing: 0.2em; color: var(--lilac); }
+  .cd .sep { font-size: 2.2rem; line-height: 1; opacity: 0.7; }
+  .cd-done { margin-top: 0.5rem; font-style: italic; font-size: 1.5rem; }
+  .trees { position: relative; z-index: 1; display: block; width: 100%; height: auto; margin-top: auto; }
+  .closing { background: #2a1a4e; padding: 2.5rem 1.5rem 3.5rem; text-align: center; }
+  .closing p { font-style: italic; font-size: 1.15rem; max-width: 28rem; margin: 0 auto; }
+  .closing .names { margin-top: 0.8rem; font-family: var(--upright); font-size: 1.6rem; letter-spacing: 0.12em; text-transform: uppercase; }
+
+  /* Music button */
+  .music { position: fixed; top: 0.9rem; right: 0.9rem; z-index: 30; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border: 1px solid rgb(243 236 186 / 0.7); border-radius: 50%; background: rgb(27 18 53 / 0.6); color: var(--cream); cursor: pointer; backdrop-filter: blur(6px); }
+  .music[hidden] { display: none; }
+  .music svg { width: 1.15rem; height: 1.15rem; }
+  .music .off { display: none; }
+  .music[aria-pressed="false"] .on { display: none; }
+  .music[aria-pressed="false"] .off { display: block; }
+  .music.waiting { animation: pulse 2s ease-in-out infinite; }
+
+  @media (min-width: 640px) {
+    .couple-names { font-size: 3.6rem; }
+    .big-names { font-size: 5rem; }
+    .events { gap: 2.25rem 2rem; }
+    .notes { gap: 2.25rem 2rem; }
+  }
+
+  @keyframes drift { 0%, 100% { transform: translateX(0) skewX(0); } 50% { transform: translateX(6%) skewX(-8deg); } }
+  @keyframes twinkle { 50% { opacity: 0.35; } }
+  @keyframes flicker { 0%, 100% { opacity: 1; } 40% { opacity: 0.65; } 70% { opacity: 0.9; } }
+  @keyframes swing { 0%, 100% { transform: rotate(-1.6deg); } 50% { transform: rotate(1.6deg); } }
+  @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+  @keyframes sparkle { 0%, 100% { opacity: 0; transform: scale(0.4); } 50% { opacity: 1; transform: scale(1); } }
+  @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(243 236 186 / 0.5); } 50% { box-shadow: 0 0 0 8px rgb(243 236 186 / 0); } }
+  @keyframes hint { 0% { transform: translateY(0); opacity: 1; } 70% { transform: translateY(0.8rem); opacity: 0; } 100% { opacity: 0; } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: no-preference) {
+    .aurora { animation: drift 14s ease-in-out infinite; }
+    .stars { animation: twinkle 4s ease-in-out infinite; }
+    .stars-2 { animation: twinkle 6s ease-in-out infinite -2s; }
+    .lantern { animation: flicker 2.2s ease-in-out infinite; }
+    .lantern:nth-of-type(2n) { animation-delay: -1s; }
+    .shrine-float { animation: float 5s ease-in-out infinite; }
+    .sparkle { animation: sparkle 2.6s ease-in-out infinite; }
+    .sparkle:nth-of-type(2) { animation-delay: -0.9s; } .sparkle:nth-of-type(3) { animation-delay: -1.7s; } .sparkle:nth-of-type(4) { animation-delay: -0.4s; }
+    .seal-ring { transform-box: fill-box; transform-origin: center; animation: spin 60s linear infinite; }
+    .scroll-hint::after { animation: hint 1.8s ease-in-out infinite; }
+  }
+  .static .ap { opacity: 1 !important; transform: none !important; transition: none !important; }
+  .static .envelope .flap, .static .envelope .letter, .static .shutter { transition: none; }
+</style>
+<script type="application/json" id="wc-manifest">
+{
+  "name": "Starlit Mandir",
+  "description": "A story-book invitation in scenes: an aurora over a hilltop temple, a purple damask invitation, gold oval frames for every event, an envelope that opens, a pink 'meet the couple' room, an RSVP seal, illustrated notes and a countdown in a night forest, with a music-box tune.",
+  "category": "indian",
+  "tags": ["lavender", "purple", "pink", "aurora", "temple", "music", "envelope", "illustrated"],
+  "priceInPaise": 249900,
+  "sortOrder": 4,
+  "seoTitle": "Starlit Mandir – illustrated Indian wedding invitation with music",
+  "seoDescription": "An illustrated Indian wedding invitation website: aurora sky, temple, gold event frames, an envelope message, RSVP seal, guest notes, countdown and music.",
+  "share": {
+    "title": "{brideName} & {groomName} are getting married",
+    "description": "{weddingDate} · {venueName}",
+    "slug": "{brideName}-weds-{groomName}"
+  },
+  "schema": {
+    "version": 1,
+    "sections": [
+      {
+        "id": "couple",
+        "label": "The couple",
+        "fields": [
+          { "key": "brideName", "type": "text", "label": "Bride's name", "required": true, "maxLength": 30 },
+          { "key": "groomName", "type": "text", "label": "Groom's name", "required": true, "maxLength": 30 },
+          { "key": "brideFamily", "type": "textarea", "label": "Bride's family", "maxLength": 200, "help": "For example: Daughter of Mrs. Neha & Mr. Sanjay Malhotra" },
+          { "key": "groomFamily", "type": "textarea", "label": "Groom's family", "maxLength": 200 }
+        ]
+      },
+      {
+        "id": "blessings",
+        "label": "Blessings & hosts",
+        "fields": [
+          { "key": "invocation", "type": "text", "label": "Prayer line", "maxLength": 60, "placeholder": "॥ ॐ श्री गणेशाय नमः ॥", "help": "Shown above the medallion. Leave it blank to hide it." },
+          { "key": "blessings", "type": "textarea", "label": "With the blessings of", "maxLength": 300, "help": "Grandparents or elders, one per line." },
+          { "key": "hosts", "type": "textarea", "label": "Invited by", "maxLength": 300, "help": "Your parents or hosts, one per line." },
+          { "key": "inviteLine", "type": "text", "label": "Invitation line", "maxLength": 120, "placeholder": "request your gracious presence at the wedding of" }
+        ]
+      },
+      {
+        "id": "wedding",
+        "label": "Wedding & venue",
+        "fields": [
+          { "key": "weddingDate", "type": "date", "label": "Wedding date", "required": true },
+          { "key": "weddingTime", "type": "time", "label": "Muhurat / start time" },
+          { "key": "venueName", "type": "text", "label": "Venue", "required": true, "maxLength": 80 },
+          { "key": "venueAddress", "type": "textarea", "label": "Venue address", "maxLength": 300 },
+          { "key": "mapUrl", "type": "url", "label": "Google Maps link", "help": "Paste the share link from Google Maps. Without one, the map card searches for the venue." }
+        ]
+      },
+      {
+        "id": "events",
+        "label": "Events",
+        "description": "Each event gets a gold oval frame. Add a photo, or pick a picture.",
+        "fields": [
+          {
+            "key": "events",
+            "type": "list",
+            "label": "Events",
+            "itemLabel": "Event",
+            "maxItems": 8,
+            "itemFields": [
+              { "key": "name", "type": "text", "label": "Event name", "required": true, "maxLength": 24 },
+              { "key": "date", "type": "date", "label": "Date" },
+              { "key": "time", "type": "time", "label": "Time" },
+              { "key": "venue", "type": "text", "label": "Venue", "maxLength": 80 },
+              { "key": "dressCode", "type": "text", "label": "Dress code", "maxLength": 40 },
+              { "key": "mapUrl", "type": "url", "label": "Google Maps link" },
+              { "key": "photo", "type": "image", "label": "Photo in the frame", "help": "A portrait photo works best." },
+              {
+                "key": "motif",
+                "type": "select",
+                "label": "Picture (if there's no photo)",
+                "options": [
+                  { "value": "marigold", "label": "Marigold (yellow)" },
+                  { "value": "lotus", "label": "Lotus (green)" },
+                  { "value": "moon", "label": "Moon & stars (night blue)" },
+                  { "value": "glasses", "label": "Raised glasses (teal)" },
+                  { "value": "rings", "label": "Rings (pink)" },
+                  { "value": "bells", "label": "Temple bells (violet)" },
+                  { "value": "kalash", "label": "Kalash (orange)" },
+                  { "value": "diya", "label": "Diya (red)" }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "message",
+        "label": "Your message",
+        "fields": [
+          { "key": "coupleMessage", "type": "textarea", "label": "A message from the couple", "maxLength": 900, "help": "Shown below the envelope that opens." }
+        ]
+      },
+      {
+        "id": "people",
+        "label": "Meet the couple",
+        "fields": [
+          { "key": "showCouple", "type": "toggle", "label": "Show the 'meet the bride & groom' room" },
+          { "key": "couplePhoto", "type": "image", "label": "Couple photo", "help": "Shown inside the little golden shrine. A portrait photo works best." },
+          { "key": "brideAbout", "type": "textarea", "label": "About the bride", "maxLength": 240 },
+          { "key": "groomAbout", "type": "textarea", "label": "About the groom", "maxLength": 240 }
+        ]
+      },
+      {
+        "id": "photos",
+        "label": "Photos",
+        "fields": [
+          { "key": "gallery", "type": "gallery", "label": "Photo carousel", "maxItems": 12 }
+        ]
+      },
+      {
+        "id": "rsvp",
+        "label": "RSVP",
+        "fields": [
+          { "key": "rsvpUrl", "type": "url", "label": "RSVP link", "help": "A WhatsApp link (https://wa.me/91…) or a form link. The round seal opens it." },
+          { "key": "rsvpBy", "type": "date", "label": "Please reply by" },
+          { "key": "rsvpName", "type": "text", "label": "Contact name", "maxLength": 60 },
+          { "key": "rsvpPhone", "type": "text", "label": "Contact phone", "maxLength": 20 }
+        ]
+      },
+      {
+        "id": "notes",
+        "label": "Things to know",
+        "fields": [
+          { "key": "notesIntro", "type": "textarea", "label": "Introduction", "maxLength": 240 },
+          { "key": "hashtag", "type": "text", "label": "Wedding hashtag", "maxLength": 40, "placeholder": "#TaraKiKabir" },
+          {
+            "key": "notes",
+            "type": "list",
+            "label": "Notes for guests",
+            "itemLabel": "Note",
+            "maxItems": 7,
+            "itemFields": [
+              {
+                "key": "icon",
+                "type": "select",
+                "label": "Picture",
+                "options": [
+                  { "value": "weather", "label": "Weather" },
+                  { "value": "staff", "label": "Staff & drivers" },
+                  { "value": "parking", "label": "Parking" },
+                  { "value": "stay", "label": "Stay" },
+                  { "value": "gift", "label": "Gifts" },
+                  { "value": "dress", "label": "What to wear" },
+                  { "value": "info", "label": "Other" }
+                ]
+              },
+              { "key": "title", "type": "text", "label": "Title", "required": true, "maxLength": 24 },
+              { "key": "text", "type": "textarea", "label": "Details", "maxLength": 200 }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "follow",
+        "label": "Follow along",
+        "fields": [
+          { "key": "instagramUrl", "type": "url", "label": "Instagram link" },
+          { "key": "liveStreamUrl", "type": "url", "label": "Live stream link", "help": "For guests who can't make it, e.g. a YouTube link." }
+        ]
+      },
+      {
+        "id": "style",
+        "label": "Look & feel",
+        "fields": [
+          { "key": "primaryColor", "type": "color", "label": "Invitation page colour", "help": "The damask page with the medallion and the event frames." },
+          { "key": "showCountdown", "type": "toggle", "label": "Show the countdown" },
+          { "key": "playMusic", "type": "toggle", "label": "Play music", "help": "A soft music-box tune plays after a guest's first tap. Guests can turn it off with the button at the top." },
+          { "key": "closingNote", "type": "textarea", "label": "Closing note", "maxLength": 240 }
+        ]
+      }
+    ]
+  },
+  "defaultData": {
+    "brideName": "Tara",
+    "groomName": "Kabir",
+    "brideFamily": "Daughter of Mrs. Neha & Mr. Sanjay Malhotra",
+    "groomFamily": "Son of Mrs. Ritu & Mr. Anil Khanna",
+    "invocation": "॥ ॐ श्री गणेशाय नमः ॥",
+    "blessings": "Smt. Savitri Devi & Shri Harish Malhotra",
+    "hosts": "Mrs. Neha & Mr. Sanjay Malhotra",
+    "inviteLine": "request your gracious presence at the wedding of",
+    "weddingDate": "2027-03-06",
+    "weddingTime": "19:30",
+    "venueName": "Snowberry Retreat",
+    "venueAddress": "Old Manali Road, Manali, Himachal Pradesh",
+    "mapUrl": "",
+    "events": [
+      { "name": "Haldi", "date": "2027-03-04", "time": "11:00", "venue": "The Apple Orchard", "dressCode": "Yellow", "mapUrl": "", "photo": null, "motif": "marigold" },
+      { "name": "Mehendi", "date": "2027-03-04", "time": "16:30", "venue": "Garden Courtyard", "dressCode": "Greens", "mapUrl": "", "photo": null, "motif": "lotus" },
+      { "name": "Sangeet", "date": "2027-03-05", "time": "19:00", "venue": "The Pine Hall", "dressCode": "Sparkle", "mapUrl": "", "photo": null, "motif": "moon" },
+      { "name": "Cocktail", "date": "2027-03-05", "time": "21:30", "venue": "Fireside Terrace", "dressCode": "Black tie", "mapUrl": "", "photo": null, "motif": "glasses" },
+      { "name": "Wedding", "date": "2027-03-06", "time": "19:30", "venue": "The Temple Lawn", "dressCode": "Traditional", "mapUrl": "", "photo": null, "motif": "diya" },
+      { "name": "Reception", "date": "2027-03-07", "time": "20:00", "venue": "The Grand Hall", "dressCode": "Evening wear", "mapUrl": "", "photo": null, "motif": "rings" }
+    ],
+    "coupleMessage": "Two years ago we were strangers on the same mountain trail. Now we're about to walk a new path together, and it wouldn't feel right without the people who made us who we are. Thank you for every blessing, every phone call and every 'finally!'. Come and celebrate with us under the stars.",
+    "showCouple": true,
+    "couplePhoto": null,
+    "brideAbout": "Plans every trip down to the minute, then gets happily lost anyway.",
+    "groomAbout": "Makes the best chai in the hills, and the worst puns.",
+    "gallery": [],
+    "rsvpUrl": "https://wa.me/919876543210",
+    "rsvpBy": "2027-02-10",
+    "rsvpName": "The Malhotra family",
+    "rsvpPhone": "+91 98765 43210",
+    "notesIntro": "A few small details, so the trip to the hills is easy and every moment is yours to enjoy.",
+    "hashtag": "#TaraKiKabir",
+    "notes": [
+      { "icon": "weather", "title": "Weather", "text": "Crisp mountain air, about 8°C after dark. Bring a warm shawl." },
+      { "icon": "staff", "title": "Staff", "text": "Rooms for drivers and staff are booked at Hotel Deodar, a 5-minute walk away." },
+      { "icon": "parking", "title": "Parking", "text": "Valet parking at the main gate for every guest." }
+    ],
+    "instagramUrl": "https://www.instagram.com/",
+    "liveStreamUrl": "",
+    "primaryColor": "#5d2569",
+    "showCountdown": true,
+    "playMusic": true,
+    "closingNote": "With love, and with gratitude for every blessing along the way."
+  }
+}
+</script>
+</head>
+<body>
+<script>document.documentElement.classList.add("js");</script>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="sm-gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff0b8"/><stop offset="0.3" stop-color="#e3b44e"/><stop offset="0.55" stop-color="#a8741f"/><stop offset="0.8" stop-color="#eac262"/><stop offset="1" stop-color="#b8862c"/>
+    </linearGradient>
+    <linearGradient id="sm-gold-v" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f8dc8c"/><stop offset="0.5" stop-color="#c9942f"/><stop offset="1" stop-color="#f0cd73"/>
+    </linearGradient>
+    <radialGradient id="sm-glow"><stop offset="0" stop-color="#ffe7a6" stop-opacity="0.95"/><stop offset="1" stop-color="#ffe7a6" stop-opacity="0"/></radialGradient>
+    <radialGradient id="sm-temple-glow"><stop offset="0" stop-color="#ffd98a" stop-opacity="0.55"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></radialGradient>
+    <pattern id="sm-dots-pink" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.3" fill="#f6a9c9"/></pattern>
+    <pattern id="sm-dots-white" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2.5" cy="2.5" r="1" fill="#f3ecff"/></pattern>
+    <pattern id="sm-dots-teal" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="3.5" cy="3.5" r="1.4" fill="#7fd6c4"/></pattern>
+  </defs>
+
+  <!-- Gold oval portrait frame with a ribbon bow (photo window: ellipse 60,92 r 38×52). -->
+  <symbol id="sm-oval" viewBox="0 0 120 160" overflow="visible">
+    <ellipse cx="60" cy="92" rx="50" ry="64" fill="none" stroke="#8d5f1a" stroke-width="1"/>
+    <ellipse cx="60" cy="92" rx="45.5" ry="59.5" fill="none" stroke="url(#sm-gold)" stroke-width="10"/>
+    <ellipse cx="60" cy="92" rx="45.5" ry="59.5" fill="none" stroke="#fff1c2" stroke-width="2.6" stroke-dasharray="0.1 6.2" stroke-linecap="round"/>
+    <ellipse cx="60" cy="92" rx="39.5" ry="53.5" fill="none" stroke="#7d5216" stroke-width="1.4"/>
+    <path d="M44 152 C50 158 70 158 76 152 C70 156 50 156 44 152 Z" fill="url(#sm-gold)"/>
+    <path d="M34 146 C26 150 26 158 34 158 C30 154 32 150 38 149 Z M86 146 C94 150 94 158 86 158 C90 154 88 150 82 149 Z" fill="url(#sm-gold)"/>
+    <g fill="url(#sm-gold)" stroke="#8d5f1a" stroke-width="0.8">
+      <path d="M60 24 C46 8 28 10 30 22 C32 32 50 30 60 24 Z"/>
+      <path d="M60 24 C74 8 92 10 90 22 C88 32 70 30 60 24 Z"/>
+      <path d="M57 26 L44 46 L50 44 L52 51 L60 28 Z"/>
+      <path d="M63 26 L76 46 L70 44 L68 51 L60 28 Z"/>
+      <ellipse cx="60" cy="24.5" rx="6.5" ry="5.5"/>
+    </g>
+    <path d="M36 20 C40 16 48 17 54 22 M84 20 C80 16 72 17 66 22" fill="none" stroke="#fff1c2" stroke-width="1" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- Motif pictures for frames without a photo (line art). -->
+  <symbol id="sm-m-diya" viewBox="-24 -24 48 48"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M0 2 C5 -3 4 -11 0 -18 C-4 -11 -5 -3 0 2 Z"/><path d="M-18 4 Q0 22 18 4 Q9 7 0 7 Q-9 7 -18 4 Z"/><path d="M-8 18 h16"/></g></symbol>
+  <symbol id="sm-m-marigold" viewBox="-24 -24 48 48"><g fill="none" stroke="currentColor" stroke-width="1.6"><circle r="5"/><circle r="10" stroke-dasharray="3 2.2"/><path d="M0 -20 Q5 -16 0 -12 Q-5 -16 0 -20 Z M0 20 Q5 16 0 12 Q-5 16 0 20 Z M-20 0 Q-16 5 -12 0 Q-16 -5 -20 0 Z M20 0 Q16 5 12 0 Q16 -5 20 0 Z"/><path d="M14 -14 Q14.5 -7.5 8.8 -8.8 Q7.5 -14.5 14 -14 Z M-14 14 Q-14.5 7.5 -8.8 8.8 Q-7.5 14.5 -14 14 Z M-14 -14 Q-7.5 -14.5 -8.8 -8.8 Q-14.5 -7.5 -14 -14 Z M14 14 Q7.5 14.5 8.8 8.8 Q14.5 7.5 14 14 Z"/></g></symbol>
+  <symbol id="sm-m-lotus" viewBox="-30 -30 60 60"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M0 14 C-7 4 -7 -10 0 -20 C7 -10 7 4 0 14 Z"/><path d="M0 14 C-12 10 -19 -2 -17 -12 C-9 -9 -3 2 0 14 Z"/><path d="M0 14 C12 10 19 -2 17 -12 C9 -9 3 2 0 14 Z"/><path d="M0 14 C-14 16 -25 9 -27 1 C-18 -1 -7 6 0 14 Z"/><path d="M0 14 C14 16 25 9 27 1 C18 -1 7 6 0 14 Z"/><path d="M-20 20 Q0 26 20 20"/></g></symbol>
+  <symbol id="sm-m-moon" viewBox="-24 -24 48 48"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 -17 A15 15 0 1 0 15 9 A12 12 0 1 1 4 -17 Z"/><path d="M14 -16 l1.4 3 3 1.4 -3 1.4 -1.4 3 -1.4 -3 -3 -1.4 3 -1.4 Z"/><path d="M18 -1 l0.9 2 2 0.9 -2 0.9 -0.9 2 -0.9 -2 -2 -0.9 2 -0.9 Z"/></g></symbol>
+  <symbol id="sm-m-glasses" viewBox="-24 -24 48 48"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M-16 -14 L-6 -16 L-5 -6 Q-6 0 -11 0 Q-15 -1 -16 -6 Z" transform="rotate(-12 -10 -8)"/><path d="M-11 0 L-9 16 M-14 16 H-4" transform="rotate(-12 -10 -8)"/><path d="M16 -14 L6 -16 L5 -6 Q6 0 11 0 Q15 -1 16 -6 Z" transform="rotate(12 10 -8)"/><path d="M11 0 L9 16 M14 16 H4" transform="rotate(12 10 -8)"/><path d="M0 -22 v-3 M-4 -21 l-2 -2 M4 -21 l2 -2"/></g></symbol>
+  <symbol id="sm-m-rings" viewBox="-24 -24 48 48"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><circle cx="-6" cy="5" r="11"/><circle cx="7" cy="5" r="11"/><path d="M-10 -6 L-6 -13 L-2 -6 Z"/><path d="M-6 -13 v-4 M-10 -15 l-2 -2 M-2 -15 l2 -2"/></g></symbol>
+  <symbol id="sm-m-bells" viewBox="-24 -24 48 48"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M-20 -19 H20"/><path d="M-9 -19 V-9 M9 -19 V-3"/><path d="M-16 8 Q-16 -9 -9 -9 Q-2 -9 -2 8 L0 10 H-18 Z"/><circle cx="-9" cy="13" r="1.8"/><path d="M2 14 Q2 -3 9 -3 Q16 -3 16 14 L18 16 H0 Z"/><circle cx="9" cy="19" r="1.8"/></g></symbol>
+  <symbol id="sm-m-kalash" viewBox="-24 -24 48 48"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><ellipse cx="0" cy="-15" rx="5" ry="6"/><path d="M-5 -11 Q-12 -14 -16 -9 Q-10 -8 -5 -9 M5 -11 Q12 -14 16 -9 Q10 -8 5 -9"/><path d="M-7 -8 H7 L6 -4 Q15 0 14 9 Q12 19 0 20 Q-12 19 -14 9 Q-15 0 -6 -4 Z"/><path d="M-12 6 Q0 10 12 6"/><circle cx="0" cy="12" r="2"/></g></symbol>
+
+  <!-- Medallion: a filigree ring around a kalash with mango leaves. -->
+  <symbol id="sm-medallion" viewBox="-60 -60 120 120">
+    <g fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round">
+      <circle r="56" stroke-width="0.8" stroke-dasharray="1 3.5"/>
+      <g stroke-width="1.2">
+        <path id="sm-petal" d="M0 -52 C6 -46 6 -40 0 -36 C-6 -40 -6 -46 0 -52 Z"/>
+        <use href="#sm-petal" transform="rotate(22.5)"/><use href="#sm-petal" transform="rotate(45)"/><use href="#sm-petal" transform="rotate(67.5)"/>
+        <use href="#sm-petal" transform="rotate(90)"/><use href="#sm-petal" transform="rotate(112.5)"/><use href="#sm-petal" transform="rotate(135)"/>
+        <use href="#sm-petal" transform="rotate(157.5)"/><use href="#sm-petal" transform="rotate(180)"/><use href="#sm-petal" transform="rotate(202.5)"/>
+        <use href="#sm-petal" transform="rotate(225)"/><use href="#sm-petal" transform="rotate(247.5)"/><use href="#sm-petal" transform="rotate(270)"/>
+        <use href="#sm-petal" transform="rotate(292.5)"/><use href="#sm-petal" transform="rotate(315)"/><use href="#sm-petal" transform="rotate(337.5)"/>
+      </g>
+      <circle r="34" stroke-width="1.2"/>
+      <circle r="31" stroke-width="0.6"/>
+      <g stroke-width="1.5">
+        <ellipse cx="0" cy="-14" rx="5.5" ry="6.5"/>
+        <path d="M-5 -10 Q-14 -14 -19 -8 Q-12 -6 -5 -8 M5 -10 Q14 -14 19 -8 Q12 -6 5 -8 M-4 -12 Q-9 -20 -15 -18 M4 -12 Q9 -20 15 -18"/>
+        <path d="M-8 -6 H8 L7 -2 Q17 2 16 11 Q14 22 0 23 Q-14 22 -16 11 Q-17 2 -7 -2 Z"/>
+        <path d="M-14 8 Q0 13 14 8"/>
+        <path d="M-3 14 l3 -4 3 4 -3 4 Z"/>
+      </g>
+      <circle cx="0" cy="-28" r="1.3" fill="currentColor"/><circle cx="-24" cy="16" r="1.3" fill="currentColor"/><circle cx="24" cy="16" r="1.3" fill="currentColor"/>
+    </g>
+  </symbol>
+
+  <!-- Map pin with a paisley flourish. -->
+  <symbol id="sm-pin" viewBox="-40 -40 80 80">
+    <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M0 30 C-12 14 -18 4 -18 -6 A18 18 0 0 1 18 -6 C18 4 12 14 0 30 Z" fill="currentColor" fill-opacity="0.12"/>
+      <circle cx="0" cy="-6" r="7"/>
+      <circle cx="0" cy="-6" r="2.5" fill="currentColor"/>
+      <path d="M-20 -18 C-34 -22 -36 -6 -26 -4 C-20 -3 -20 -12 -26 -11"/>
+      <path d="M20 -18 C34 -22 36 -6 26 -4 C20 -3 20 -12 26 -11"/>
+      <path d="M-12 30 Q0 36 12 30"/>
+      <path d="M0 -26 v-6 M-6 -30 l6 -6 6 6"/>
+    </g>
+  </symbol>
+
+  <!-- Illustrated note icons (colour). -->
+  <symbol id="sm-i-hashtag" viewBox="0 0 64 64"><defs><linearGradient id="sm-ig" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#ffb347"/><stop offset="0.5" stop-color="#f0508a"/><stop offset="1" stop-color="#8a4fd8"/></linearGradient></defs><rect x="8" y="8" width="48" height="48" rx="14" fill="url(#sm-ig)"/><rect x="8" y="8" width="48" height="48" rx="14" fill="none" stroke="#fff" stroke-opacity="0.5" stroke-width="2"/><path d="M27 20 L23 44 M39 20 L35 44 M19 28 H45 M17 36 H43" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/></symbol>
+  <symbol id="sm-i-weather" viewBox="0 0 64 64"><g stroke="#f7b733" stroke-width="2.6" stroke-linecap="round"><path d="M26 6v5M26 41v5M6 26h5M41 26h5M12 12l3.5 3.5M36.5 36.5L40 40M12 40l3.5-3.5M36.5 15.5L40 12"/></g><circle cx="26" cy="26" r="10" fill="#ffd34e"/><path d="M22 52 H50 A9 9 0 0 0 49 34 A12 12 0 0 0 26 38 A7.5 7.5 0 0 0 22 52 Z" fill="#fff"/><path d="M22 52 H50 A9 9 0 0 0 49 34" fill="none" stroke="#c9d6f2" stroke-width="2"/></symbol>
+  <symbol id="sm-i-staff" viewBox="0 0 64 64"><circle cx="22" cy="14" r="6" fill="#f1c7a3"/><path d="M16 11 Q22 4 28 11 Q22 8 16 11 Z" fill="#2c2233"/><path d="M13 24 Q22 19 31 24 L32 44 H12 Z" fill="#2f3a6b"/><rect x="14" y="44" width="6" height="14" rx="2" fill="#1f2440"/><rect x="24" y="44" width="6" height="14" rx="2" fill="#1f2440"/><circle cx="43" cy="16" r="6" fill="#e6b48d"/><path d="M37 14 Q43 6 49 14 L48 20 Q43 16 38 20 Z" fill="#3a2420"/><path d="M34 26 Q43 21 52 26 L56 56 H30 Z" fill="#fff"/><path d="M38 30 H48 L50 48 H36 Z" fill="#e9e3f5"/><path d="M34 26 Q43 21 52 26 L56 56 H30 Z" fill="none" stroke="#b9b0cc" stroke-width="1.4"/></symbol>
+  <symbol id="sm-i-parking" viewBox="0 0 64 64"><path d="M6 40 L10 28 Q12 22 18 22 H44 Q50 22 53 28 L58 40 V48 H6 Z" fill="#3f8f6a"/><path d="M14 30 L17 25 H47 L50 30 Z" fill="#cfeee3"/><rect x="4" y="38" width="56" height="10" rx="3" fill="#2f7656"/><circle cx="16" cy="48" r="6" fill="#222"/><circle cx="16" cy="48" r="2.5" fill="#bbb"/><circle cx="48" cy="48" r="6" fill="#222"/><circle cx="48" cy="48" r="2.5" fill="#bbb"/><circle cx="9" cy="41" r="2" fill="#ffe28a"/><circle cx="55" cy="41" r="2" fill="#ff8f8f"/></symbol>
+  <symbol id="sm-i-stay" viewBox="0 0 64 64"><path d="M8 30 L32 10 L56 30 Z" fill="#c4572c"/><rect x="13" y="30" width="38" height="26" fill="#fbe7c4"/><rect x="27" y="40" width="10" height="16" rx="5" fill="#8a4a2c"/><rect x="17" y="35" width="7" height="7" fill="#7fc3e6"/><rect x="40" y="35" width="7" height="7" fill="#7fc3e6"/><rect x="42" y="14" width="5" height="10" fill="#8a4a2c"/></symbol>
+  <symbol id="sm-i-gift" viewBox="0 0 64 64"><rect x="10" y="26" width="44" height="30" rx="3" fill="#e34f86"/><rect x="7" y="18" width="50" height="11" rx="3" fill="#f06ea0"/><rect x="28" y="18" width="8" height="38" fill="#ffd34e"/><path d="M32 18 C24 6 12 10 18 17 Z M32 18 C40 6 52 10 46 17 Z" fill="#ffd34e"/></symbol>
+  <symbol id="sm-i-dress" viewBox="0 0 64 64"><path d="M24 6 H40 L38 16 L46 26 L56 56 H8 L18 26 L26 16 Z" fill="#e34f86"/><path d="M26 16 H38 L46 26 H18 Z" fill="#ffd34e"/><path d="M12 52 H52" stroke="#ffd34e" stroke-width="3"/><circle cx="32" cy="38" r="3" fill="#ffd34e"/></symbol>
+  <symbol id="sm-i-info" viewBox="0 0 64 64"><circle cx="32" cy="32" r="24" fill="#7b5fc4"/><circle cx="32" cy="21" r="3.2" fill="#fff"/><rect x="29" y="28" width="6" height="18" rx="3" fill="#fff"/></symbol>
+
+  <!-- Placeholder couple portrait for the shrine. -->
+  <symbol id="sm-couple-art" viewBox="0 0 80 136">
+    <rect width="80" height="136" fill="#fbd7e6"/>
+    <circle cx="40" cy="40" r="30" fill="#ffe9f2"/>
+    <path d="M10 136 C12 104 22 92 32 90 L36 136 Z" fill="#d96a9a"/>
+    <path d="M44 136 L46 90 C58 92 68 104 70 136 Z" fill="#f4ead8"/>
+    <circle cx="30" cy="74" r="10" fill="#e8b58f"/><path d="M19 72 C20 58 40 58 40 72 C36 66 26 66 19 72 Z" fill="#3a2420"/><circle cx="21" cy="66" r="4.5" fill="#3a2420"/>
+    <path d="M18 70 C16 96 22 120 28 136 L14 136 C10 116 12 90 18 70 Z" fill="#f7b2cd" opacity="0.85"/>
+    <circle cx="51" cy="74" r="10" fill="#d9a47d"/><path d="M40 70 C40 58 62 56 62 70 C58 64 46 64 40 70 Z" fill="#c4572c"/><path d="M58 62 C66 60 66 70 62 72" fill="none" stroke="#c4572c" stroke-width="3"/>
+    <path d="M36 98 Q40 94 44 98" fill="none" stroke="#e3b44e" stroke-width="2"/>
+  </symbol>
+</svg>
+
+<button type="button" class="music waiting" id="music" aria-pressed="false" aria-label="Play music" hidden>
+  <svg class="on" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M9 18 V5 L19 3 V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></g></svg>
+  <svg class="off" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M9 18 V5 L19 3 V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/><path d="M3 3 L21 21"/></g></svg>
+</button>
+
+<main>
+  <!-- 1. Night sky -->
+  <header class="scene sky">
+    <div class="stars" aria-hidden="true"></div>
+    <div class="stars-2" aria-hidden="true"></div>
+    <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="sky-text">
+      <h1 class="couple-names">
+        <span>{% if brideName %}{{ brideName }}{% else %}<span class="ph">Bride</span>{% endif %}</span>
+        <span class="weds">weds</span>
+        <span>{% if groomName %}{{ groomName }}{% else %}<span class="ph">Groom</span>{% endif %}</span>
+      </h1>
+      <p class="sky-date">{% if weddingDate %}{{ weddingDate | date_part: "dd" }} · {{ weddingDate | date_part: "mm" }} · {{ weddingDate | date_part: "year" }}{% else %}<span class="ph">Wedding date</span>{% endif %}</p>
+    </div>
+    <svg class="landscape" viewBox="0 0 400 380" aria-hidden="true">
+      <g class="layer" data-depth="0.32">
+        <path d="M0 260 L0 186 L30 160 L52 175 L84 128 L110 158 L132 140 L160 172 L178 160 L200 174 L222 150 L248 170 L270 126 L300 160 L320 148 L350 176 L372 150 L400 168 L400 260 Z" fill="#7d69b0"/>
+        <path d="M84 128 L73 144 L80 141 L86 148 L92 141 L99 146 Z M270 126 L259 142 L266 139 L272 146 L278 140 L285 145 Z M132 140 L124 151 L131 148 L137 153 Z M372 150 L364 160 L371 158 L377 162 Z M222 150 L215 159 L221 157 L226 161 Z" fill="#efe6fb"/>
+      </g>
+      <g class="layer" data-depth="0.22">
+        <path d="M0 260 L0 206 L40 182 L70 200 L105 176 L140 205 L170 196 L230 198 L262 178 L298 204 L330 186 L365 206 L400 192 L400 260 Z" fill="#5b4a8e"/>
+      </g>
+      <g class="layer" data-depth="0.14">
+        <circle cx="200" cy="200" r="78" fill="url(#sm-temple-glow)"/>
+        <rect x="146" y="226" width="108" height="8" fill="#e9d7b5"/>
+        <rect x="140" y="233" width="120" height="6" fill="#dcc59b"/>
+        <path d="M158 226 V206 C158 194 164 184 170 173 C176 184 182 194 182 206 V226 Z" fill="#f4e6c6" stroke="#c9a560" stroke-width="0.7"/>
+        <path d="M218 226 V206 C218 194 224 184 230 173 C236 184 242 194 242 206 V226 Z" fill="#f4e6c6" stroke="#c9a560" stroke-width="0.7"/>
+        <path d="M181 226 V196 C181 176 191 160 200 140 C209 160 219 176 219 196 V226 Z" fill="#f8ecd2" stroke="#c9a560" stroke-width="0.8"/>
+        <g fill="none" stroke="#d7bf8f" stroke-width="0.7"><path d="M184 186 H216 M186 174 H214 M190 162 H210 M161 200 H179 M164 190 H176 M221 200 H239 M224 190 H236"/></g>
+        <ellipse cx="200" cy="139" rx="5.5" ry="2.6" fill="#d9b25e"/><path d="M198.8 137 h2.4 l-0.5 -6 h-1.4 z" fill="#d9b25e"/>
+        <path d="M200 131 V121" stroke="#c9a560" stroke-width="0.8"/><path d="M200 121.5 L210 124.5 L200 127.5 Z" fill="#ef8a3c"/>
+        <ellipse cx="170" cy="172" rx="3.5" ry="1.8" fill="#d9b25e"/><ellipse cx="230" cy="172" rx="3.5" ry="1.8" fill="#d9b25e"/>
+        <path d="M194 226 v-9 a6 6 0 0 1 12 0 v9 z" fill="#ffcf6b"/>
+        <path d="M166 222 v-5 a4 4 0 0 1 8 0 v5 z M226 222 v-5 a4 4 0 0 1 8 0 v5 z M196 204 v-4 a4 4 0 0 1 8 0 v4 z" fill="#ffd98a"/>
+      </g>
+      <g class="layer" data-depth="0.06">
+        <g fill="#2e2457">
+          <path d="M0 268 L8 236 L16 268 Z M10 268 L22 224 L34 268 Z M28 268 L38 232 L48 268 Z M42 268 L54 220 L66 268 Z M60 268 L70 236 L80 268 Z M74 268 L86 226 L98 268 Z M92 268 L102 238 L112 268 Z M106 268 L116 230 L126 268 Z M122 268 L130 242 L138 268 Z"/>
+          <path d="M400 268 L392 236 L384 268 Z M390 268 L378 224 L366 268 Z M372 268 L362 232 L352 268 Z M358 268 L346 220 L334 268 Z M340 268 L330 236 L320 268 Z M326 268 L314 226 L302 268 Z M308 268 L298 238 L288 268 Z M294 268 L284 230 L274 268 Z M278 268 L270 242 L262 268 Z"/>
+        </g>
+        <rect x="0" y="238" width="400" height="142" fill="#3b2d64"/>
+        <path d="M193 239 L207 239 L300 380 L100 380 Z" fill="#a88dc2"/>
+        <g stroke="#957ab2" stroke-width="0.8"><path d="M200 239 V380 M196 239 L150 380 M204 239 L250 380 M180 262 H220 M168 290 H232 M152 330 H248"/></g>
+        <path d="M150 300 Q200 238 250 300" fill="none" stroke="#e9d9ad" stroke-width="1.2"/>
+        <path d="M150 300 Q200 238 250 300" fill="none" stroke="#ffe7a6" stroke-width="2.6" stroke-dasharray="0 7" stroke-linecap="round" class="lantern"/>
+        <path d="M150 300 V262 M250 300 V262" stroke="#e9d9ad" stroke-width="1.4"/>
+        <path d="M112 376 Q200 270 288 376" fill="none" stroke="#e9d9ad" stroke-width="1.6"/>
+        <path d="M112 376 Q200 270 288 376" fill="none" stroke="#ffe7a6" stroke-width="3.4" stroke-dasharray="0 9" stroke-linecap="round" class="lantern"/>
+        <g fill="#f2a7c9"><circle cx="164" cy="281" r="4.5"/><circle cx="160" cy="284" r="3.5"/><circle cx="141" cy="316" r="6.5"/><circle cx="135" cy="320" r="5"/><circle cx="118" cy="352" r="9"/><circle cx="109" cy="357" r="7"/><circle cx="236" cy="281" r="4.5"/><circle cx="240" cy="284" r="3.5"/><circle cx="259" cy="316" r="6.5"/><circle cx="265" cy="320" r="5"/><circle cx="282" cy="352" r="9"/><circle cx="291" cy="357" r="7"/></g>
+        <g fill="#fbe9f2"><circle cx="167" cy="284" r="2.5"/><circle cx="146" cy="320" r="3.5"/><circle cx="125" cy="358" r="5"/><circle cx="233" cy="284" r="2.5"/><circle cx="254" cy="320" r="3.5"/><circle cx="275" cy="358" r="5"/></g>
+        <g class="lantern"><circle cx="170" cy="276" r="5" fill="url(#sm-glow)"/><circle cx="150" cy="306" r="7" fill="url(#sm-glow)"/><circle cx="128" cy="340" r="9" fill="url(#sm-glow)"/></g>
+        <g class="lantern"><circle cx="230" cy="276" r="5" fill="url(#sm-glow)"/><circle cx="250" cy="306" r="7" fill="url(#sm-glow)"/><circle cx="272" cy="340" r="9" fill="url(#sm-glow)"/></g>
+        <path d="M190 300 Q178 330 168 364 L196 366 Q190 332 195 302 Z" fill="#f6dde8" opacity="0.9"/>
+        <path d="M187 322 L199 322 L210 357 Q193 364 174 357 Z" fill="#e7bfd2"/>
+        <path d="M176 352 Q193 359 209 353" fill="none" stroke="#e3b44e" stroke-width="1.6"/>
+        <rect x="188" y="308" width="10" height="15" rx="3" fill="#e0a8c3"/>
+        <circle cx="193" cy="302" r="5.2" fill="#3a2420"/><circle cx="193" cy="297" r="2.6" fill="#3a2420"/>
+        <path d="M197 316 L207 319" stroke="#d9a77f" stroke-width="2" stroke-linecap="round"/>
+        <path d="M205 311 L222 311 L224 346 L203 346 Z" fill="#f3e9d8"/>
+        <path d="M205 311 L222 311 L223 318 L204 318 Z" fill="#e5d6bd"/>
+        <rect x="206" y="345" width="6" height="16" rx="2" fill="#efe3cf"/><rect x="215" y="345" width="6" height="16" rx="2" fill="#efe3cf"/>
+        <circle cx="213.5" cy="304" r="5.6" fill="#2b1d1a"/>
+        <path d="M207.5 301 Q213.5 294 219.5 301 Q213.5 299 207.5 301 Z" fill="#d76b3a"/>
+      </g>
+    </svg>
+    <span class="scroll-hint" aria-hidden="true"></span>
+  </header>
+
+  <!-- 2. The invitation -->
+  <section class="scene damask">
+    <div class="col">
+      {% if invocation %}<p class="invocation ap" lang="hi">{{ invocation }}</p>{% endif %}
+      <svg class="medallion ap zoom d1" aria-hidden="true"><use href="#sm-medallion"/></svg>
+      {% if blessings %}
+        <p class="bless-head ap">With the heavenly blessings of</p>
+        <p class="bless pre ap">{{ blessings }}</p>
+        <div class="bar"></div>
+      {% endif %}
+      {% if hosts %}<p class="hosts pre ap">{{ hosts }}</p>{% endif %}
+      <p class="invite-word ap zoom">INVITE</p>
+      <p class="invite-line ap">{{ inviteLine | default: "request your gracious presence at the wedding of" }}</p>
+      <p class="big-names ap zoom">
+        {% if brideName %}{{ brideName }}{% else %}<span class="ph">Bride</span>{% endif %}
+        <span class="amp">&amp;</span>
+        {% if groomName %}{{ groomName }}{% else %}<span class="ph">Groom</span>{% endif %}
+      </p>
+      {% if brideFamily or groomFamily %}
+      <div class="families">
+        {% if brideFamily %}<p class="pre ap">{{ brideFamily }}</p>{% endif %}
+        {% if groomFamily %}<p class="pre ap">{{ groomFamily }}</p>{% endif %}
+      </div>
+      {% endif %}
+
+      {% if events %}
+      <p class="following ap">and to the celebrations that follow</p>
+      <ul class="events">
+        {% for event in events %}
+        <li class="ev ap zoom">
+          <div class="oval">
+            {% if event.photo %}
+              <img src="{{ event.photo.url }}" alt="{% if event.photo.alt != "" %}{{ event.photo.alt }}{% else %}{{ event.name }}{% endif %}" loading="lazy">
+            {% else %}
+              <div class="art m-{{ event.motif | default: "diya" }}"><svg aria-hidden="true">{% case event.motif %}{% when "marigold" %}<use href="#sm-m-marigold"/>{% when "lotus" %}<use href="#sm-m-lotus"/>{% when "moon" %}<use href="#sm-m-moon"/>{% when "glasses" %}<use href="#sm-m-glasses"/>{% when "rings" %}<use href="#sm-m-rings"/>{% when "bells" %}<use href="#sm-m-bells"/>{% when "kalash" %}<use href="#sm-m-kalash"/>{% else %}<use href="#sm-m-diya"/>{% endcase %}</svg></div>
+            {% endif %}
+            <svg class="oval-frame" viewBox="0 0 120 160" aria-hidden="true"><use href="#sm-oval"/></svg>
+          </div>
+          <h3>{% if event.name %}{{ event.name }}{% else %}<span class="ph">Event</span>{% endif %}</h3>
+          <p class="meta">
+            {% if event.date %}{{ event.date | date_part: "weekday" }}, {{ event.date | format_date: "medium" }}<br>{% endif %}
+            {% if event.venue %}{{ event.venue }}<br>{% endif %}
+            {% if event.time %}{{ event.time | format_time }} onwards{% endif %}
+          </p>
+          {% if event.dressCode %}<p class="dress">{{ event.dressCode }}</p>{% endif %}
+          {% if event.mapUrl %}<a class="route" href="{{ event.mapUrl }}" target="_blank" rel="noopener noreferrer">See the route</a>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+
+      {% if venueName %}
+      <div class="map-wrap">
+        {% if mapUrl %}{% assign mapHref = mapUrl %}{% else %}{% capture mapHref %}https://www.google.com/maps/search/?api=1&query={{ venueName | append: ", " | append: venueAddress | url_encode }}{% endcapture %}{% endif %}
+        <a class="map-card ap zoom" href="{{ mapHref }}" target="_blank" rel="noopener noreferrer">
+          <p class="caps">Tap here to open the map</p>
+          <svg aria-hidden="true"><use href="#sm-pin"/></svg>
+          <p class="venue">{{ venueName }}{% if weddingTime %} · {{ weddingTime | format_time }}{% endif %}</p>
+        </a>
+        {% if venueAddress %}<p class="venue-under pre ap">{{ venueAddress }}</p>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </section>
+
+  <!-- 3. Envelope and message -->
+  {% if coupleMessage %}
+  <section class="scene petals">
+    <div class="col">
+      <p class="message-title ap">A note from us</p>
+      <div class="envelope" id="envelope">
+        <div class="env-back"></div>
+        <div class="letter"><p class="caps">For you</p><p class="to">with love,<br>{{ brideName | default: "Bride" }} &amp; {{ groomName | default: "Groom" }}</p></div>
+        <div class="env-front"></div>
+        <div class="flap"></div>
+        <div class="seal-wax" aria-hidden="true">{{ brideName | default: "B" | initials: groomName }}</div>
+      </div>
+      <p class="message pre ap">{{ coupleMessage }}</p>
+    </div>
+  </section>
+  {% endif %}
+
+  <!-- 4. Meet the couple -->
+  {% if showCouple != false %}
+  <section class="scene room-scene" aria-label="Meet the bride and groom">
+    <div class="room">
+      <i class="ceil"></i><i class="wall-l"></i><i class="wall-r"></i><i class="back"></i><i class="floor"></i>
+      <div class="room-inner">
+        <p class="caps ap">Meet the</p>
+        <h2 class="ap">Bride &amp;<br>Groom</h2>
+        <div class="shrine-float">
+          <svg class="shrine ap zoom d1" viewBox="0 0 200 250" role="img" aria-label="{% if couplePhoto %}{% if couplePhoto.alt != "" %}{{ couplePhoto.alt }}{% else %}{{ brideName }} and {{ groomName }}{% endif %}{% else %}An illustration of the couple{% endif %}">
+            <defs><clipPath id="sm-arch"><path d="M62 78 Q62 50 100 42 Q138 50 138 78 V176 H62 Z"/></clipPath></defs>
+            <circle cx="100" cy="110" r="96" fill="url(#sm-temple-glow)"/>
+            {% if couplePhoto %}
+              <image href="{{ couplePhoto.url }}" x="62" y="42" width="76" height="134" preserveAspectRatio="xMidYMid slice" clip-path="url(#sm-arch)"/>
+            {% else %}
+              <g clip-path="url(#sm-arch)"><use href="#sm-couple-art" x="60" y="42" width="80" height="136"/></g>
+            {% endif %}
+            <path d="M62 78 Q62 50 100 42 Q138 50 138 78 V176 H62 Z" fill="none" stroke="url(#sm-gold)" stroke-width="5"/>
+            <path d="M54 46 C54 26 82 18 100 6 C118 18 146 26 146 46 Z" fill="#fbf3e4" stroke="url(#sm-gold)" stroke-width="2.4"/>
+            <path d="M70 46 C72 32 88 26 100 18 C112 26 128 32 130 46" fill="none" stroke="#e3b44e" stroke-width="1" stroke-dasharray="0.1 4" stroke-linecap="round"/>
+            <circle cx="100" cy="5" r="3.4" fill="url(#sm-gold)"/><path d="M100 2 V-6" stroke="#c9942f" stroke-width="1.4"/>
+            <rect x="46" y="44" width="108" height="8" rx="2" fill="url(#sm-gold-v)"/>
+            <rect x="48" y="52" width="12" height="126" fill="#fbf3e4" stroke="url(#sm-gold)" stroke-width="1.6"/>
+            <rect x="140" y="52" width="12" height="126" fill="#fbf3e4" stroke="url(#sm-gold)" stroke-width="1.6"/>
+            <path d="M54 60 V170 M146 60 V170" stroke="#e8c97a" stroke-width="1" stroke-dasharray="0.1 5" stroke-linecap="round"/>
+            <rect x="40" y="176" width="120" height="12" rx="3" fill="url(#sm-gold-v)"/>
+            <ellipse cx="100" cy="196" rx="70" ry="12" fill="#fbf3e4" stroke="url(#sm-gold)" stroke-width="1.6"/>
+            <path d="M32 196 V222 Q100 240 168 222 V196 Q100 214 32 196 Z" fill="#fbf3e4" stroke="url(#sm-gold)" stroke-width="1.6"/>
+            <path d="M44 210 C54 204 62 216 72 210 M84 214 C94 208 106 208 116 214 M128 210 C138 216 146 204 156 210" fill="none" stroke="#d9a845" stroke-width="1.4" stroke-linecap="round"/>
+            <path d="M32 222 Q100 240 168 222" fill="none" stroke="#c9942f" stroke-width="2"/>
+            <path class="sparkle" d="M24 70 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2 Z" fill="#fff6c9"/>
+            <path class="sparkle" d="M176 52 l1.6 4 4 1.6 -4 1.6 -1.6 4 -1.6 -4 -4 -1.6 4 -1.6 Z" fill="#fff6c9"/>
+            <path class="sparkle" d="M170 150 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2 Z" fill="#fff6c9"/>
+            <path class="sparkle" d="M30 160 l1.6 4 4 1.6 -4 1.6 -1.6 4 -1.6 -4 -4 -1.6 4 -1.6 Z" fill="#fff6c9"/>
+          </svg>
+        </div>
+      </div>
+    </div>
+    {% if brideAbout or groomAbout %}
+    <div class="about-row">
+      <div class="ap left"><p class="who">{{ brideName | default: "Bride" }}</p>{% if brideAbout %}<p class="pre">{{ brideAbout }}</p>{% endif %}</div>
+      <div class="ap right"><p class="who">{{ groomName | default: "Groom" }}</p>{% if groomAbout %}<p class="pre">{{ groomAbout }}</p>{% endif %}</div>
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <!-- 5. Photos -->
+  {% if gallery %}
+  <section class="scene photos" aria-label="Photos">
+    <ul class="strip" id="strip">
+      {% for photo in gallery %}<li><img src="{{ photo.url }}" alt="{{ photo.alt }}" loading="lazy"></li>{% endfor %}
+    </ul>
+    <div class="dots" id="strip-dots"></div>
+  </section>
+  {% endif %}
+
+  <!-- 6. RSVP seal -->
+  {% if rsvpUrl or rsvpBy or rsvpName or rsvpPhone %}
+  <section class="scene rsvp-scene">
+    <div class="col">
+      {% if rsvpUrl %}<a class="seal ap zoom" href="{{ rsvpUrl }}" target="_blank" rel="noopener noreferrer">{% else %}<div class="seal ap zoom">{% endif %}
+        <svg viewBox="-110 -110 220 220" aria-hidden="true">
+          <circle r="106" fill="#8f1f52" opacity="0.35"/>
+          <g class="seal-ring"><circle r="97" fill="#a3285e"/><circle r="97" fill="none" stroke="#a3285e" stroke-width="16" stroke-dasharray="0 12.69" stroke-linecap="round"/></g>
+          <circle r="86" fill="#c23a74"/>
+          <circle r="80" fill="none" stroke="#f7c6dc" stroke-width="1" stroke-dasharray="2 4"/>
+          <circle r="86" fill="url(#sm-dots-pink)" opacity="0.18"/>
+        </svg>
+        <span class="seal-text">
+          <b>We can't wait to see you</b>
+          {% if rsvpUrl %}<span>Tap the seal to RSVP</span>
+          <svg viewBox="0 0 32 32" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"><path d="M16 4 A12 12 0 0 0 5.6 22 L4 28 L10.2 26.4 A12 12 0 1 0 16 4 Z"/><path d="M11.5 10.5 C11 13.5 13.5 18 17.5 20 C19 20.6 20.5 20.4 21.2 19.2 L19 17.6 L17.6 18.6 C16 17.8 14.4 16.2 13.6 14.6 L14.6 13.2 L13 11 C12.4 10.6 11.8 10.4 11.5 10.5 Z" fill="#fff" stroke="none"/></g></svg>{% endif %}
+        </span>
+      {% if rsvpUrl %}</a>{% else %}</div>{% endif %}
+      {% if rsvpBy or rsvpName or rsvpPhone %}
+      <div class="rsvp-info ap">
+        {% if rsvpBy %}<p>Kindly reply by {{ rsvpBy | format_date: "medium" }}</p>{% endif %}
+        {% if rsvpName or rsvpPhone %}<p>{% if rsvpName %}{{ rsvpName }}{% endif %}{% if rsvpName and rsvpPhone %} · {% endif %}{% if rsvpPhone %}{% assign tel = rsvpPhone | tel_href %}{% if tel != "" %}<a href="{{ tel }}">{{ rsvpPhone }}</a>{% else %}{{ rsvpPhone }}{% endif %}{% endif %}</p>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </section>
+  {% endif %}
+
+  <!-- 7. Things to know + follow -->
+  {% if hashtag or notes or instagramUrl or liveStreamUrl %}
+  <section class="scene magenta">
+    <div class="col">
+      {% if hashtag or notes %}
+      <h2 class="big-title ap">Things<br>to know</h2>
+      {% if notesIntro %}<p class="intro pre ap">{{ notesIntro }}</p>{% endif %}
+      <ul class="notes">
+        {% if hashtag %}
+        <li class="note ap zoom">
+          <svg viewBox="0 0 64 64" aria-hidden="true"><use href="#sm-i-hashtag"/></svg>
+          <h3>Hashtag</h3>
+          <p>Posting photos? Please use</p><p class="tag">{{ hashtag }}</p>
+        </li>
+        {% endif %}
+        {% for note in notes %}
+        <li class="note ap zoom">
+          <svg viewBox="0 0 64 64" aria-hidden="true">{% case note.icon %}{% when "weather" %}<use href="#sm-i-weather"/>{% when "staff" %}<use href="#sm-i-staff"/>{% when "parking" %}<use href="#sm-i-parking"/>{% when "stay" %}<use href="#sm-i-stay"/>{% when "gift" %}<use href="#sm-i-gift"/>{% when "dress" %}<use href="#sm-i-dress"/>{% else %}<use href="#sm-i-info"/>{% endcase %}</svg>
+          <h3>{% if note.title %}{{ note.title }}{% else %}<span class="ph">Note</span>{% endif %}</h3>
+          {% if note.text %}<p class="pre">{{ note.text }}</p>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+
+      {% if instagramUrl or liveStreamUrl %}
+      <div class="follow">
+        <h2 class="ap">Follow<br>the celebrations</h2>
+        <svg class="jharokha" id="jharokha" viewBox="0 0 160 200" aria-hidden="true">
+          <path d="M20 70 Q20 22 80 10 Q140 22 140 70 V178 H20 Z" fill="#1f8a8a" stroke="#0f5f63" stroke-width="2"/>
+          <path d="M30 72 Q30 32 80 22 Q130 32 130 72 V170 H30 Z" fill="#3a1f3f"/>
+          <g>
+            <rect x="40" y="70" width="80" height="2" fill="#d9a845"/><rect x="40" y="112" width="80" height="2" fill="#d9a845"/><rect x="40" y="150" width="80" height="2" fill="#d9a845"/>
+            <rect x="46" y="84" width="18" height="24" rx="2" fill="#f290c0"/><rect x="70" y="78" width="20" height="30" rx="10" fill="#ffd34e"/><rect x="96" y="86" width="16" height="22" rx="2" fill="#7fd6c4"/>
+            <circle cx="56" cy="134" r="10" fill="#e34f86"/><path d="M80 120 l4 10 10 1 -8 6 3 10 -9 -6 -9 6 3 -10 -8 -6 10 -1 Z" fill="#ffd34e"/><rect x="98" y="124" width="16" height="22" rx="3" fill="#a88dc2"/>
+          </g>
+          <path class="shutter l" d="M30 72 Q30 32 80 22 V170 H30 Z" fill="#26a3a0" stroke="#0f5f63" stroke-width="1.5"/>
+          <path class="shutter r" d="M130 72 Q130 32 80 22 V170 H130 Z" fill="#26a3a0" stroke="#0f5f63" stroke-width="1.5"/>
+          <path d="M14 178 H146 V190 H14 Z" fill="#1f8a8a" stroke="#0f5f63" stroke-width="2"/>
+          <path d="M60 4 Q80 -6 100 4" fill="none" stroke="#d9a845" stroke-width="2"/>
+          <circle cx="80" cy="12" r="4" fill="#d9a845"/>
+          <g fill="#d9a845"><circle cx="24" cy="184" r="2"/><circle cx="44" cy="184" r="2"/><circle cx="64" cy="184" r="2"/><circle cx="96" cy="184" r="2"/><circle cx="116" cy="184" r="2"/><circle cx="136" cy="184" r="2"/></g>
+        </svg>
+        <p class="follow-note ap">Every photo, story and little moment, as it happens.</p>
+        <div class="buttons">
+          {% if instagramUrl %}<a class="ap" href="{{ instagramUrl }}" target="_blank" rel="noopener noreferrer" style="text-decoration:none"><span class="ring-button"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.3" cy="6.7" r="0.9" fill="currentColor"/></g></svg></span><small>Instagram</small></a>{% endif %}
+          {% if liveStreamUrl %}<a class="ap" href="{{ liveStreamUrl }}" target="_blank" rel="noopener noreferrer" style="text-decoration:none"><span class="ring-button"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10 9 L15 12 L10 15 Z" fill="currentColor"/></g></svg></span><small>Watch live</small></a>{% endif %}
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </section>
+  {% endif %}
+
+  <!-- 8. Countdown in the night forest -->
+  {% if showCountdown != false and weddingDate %}
+  <section class="scene forest" aria-label="Countdown to the wedding">
+    <div class="stars" aria-hidden="true"></div>
+    <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="cd-text">
+      <p class="title">The countdown begins</p>
+      <div id="countdown" class="cd" style="min-height:3.6rem"></div>
+    </div>
+    <svg class="trees" viewBox="0 0 400 330" aria-hidden="true">
+      <path d="M0 330 V150 Q40 120 70 160 Q110 110 150 170 Q200 120 250 168 Q300 110 340 160 Q370 128 400 150 V330 Z" fill="#2c2160"/>
+      <g>
+        <path d="M-10 330 C-20 200 40 120 70 150 C100 180 110 250 100 330 Z" fill="#1d1a3f"/>
+        <path d="M-10 330 C-20 200 40 120 70 150 C100 180 110 250 100 330 Z" fill="url(#sm-dots-pink)" opacity="0.9"/>
+        <path d="M70 150 C66 200 60 260 56 330 M40 190 C52 210 58 240 58 270 M90 200 C76 220 66 250 62 280" fill="none" stroke="#f6a9c9" stroke-width="1.4" opacity="0.7"/>
+      </g>
+      <g>
+        <path d="M310 330 C300 210 340 150 370 160 C410 175 420 260 410 330 Z" fill="#183a44"/>
+        <path d="M310 330 C300 210 340 150 370 160 C410 175 420 260 410 330 Z" fill="url(#sm-dots-teal)" opacity="0.85"/>
+      </g>
+      <g>
+        <path d="M120 330 C110 250 150 200 190 215 C230 200 270 250 260 330 Z" fill="#2a1f52"/>
+        <path d="M120 330 C110 250 150 200 190 215 C230 200 270 250 260 330 Z" fill="url(#sm-dots-white)" opacity="0.5"/>
+      </g>
+      <g fill="none" stroke="#f3ecff" stroke-width="1.8" stroke-linecap="round" opacity="0.8">
+        <path d="M150 330 C150 300 140 280 128 268 M150 300 C160 290 170 288 178 290"/>
+      </g>
+      <g fill="#120d2b">
+        <path d="M24 330 C30 300 46 286 60 286 C74 286 92 300 98 330 Z"/>
+        <path d="M84 330 L112 230 L140 330 Z"/>
+        <path d="M250 330 L280 220 L310 330 Z"/>
+        <path d="M296 330 C302 296 320 284 338 284 C356 284 372 300 378 330 Z"/>
+      </g>
+      <g fill="#f6a9c9"><circle cx="40" cy="300" r="3"/><circle cx="58" cy="292" r="2.4"/><circle cx="76" cy="304" r="3"/><circle cx="318" cy="298" r="3"/><circle cx="340" cy="290" r="2.4"/><circle cx="360" cy="302" r="3"/></g>
+      <g fill="#fff6c9" class="lantern"><circle cx="200" cy="250" r="1.6"/><circle cx="230" cy="236" r="1.2"/><circle cx="168" cy="242" r="1.4"/><circle cx="290" cy="200" r="1.2"/><circle cx="110" cy="190" r="1.4"/></g>
+    </svg>
+  </section>
+  {% endif %}
+
+  <footer class="closing">
+    {% if closingNote %}<p class="pre">{{ closingNote }}</p>{% endif %}
+    <p class="names">{{ brideName | default: "Bride" }} &amp; {{ groomName | default: "Groom" }}</p>
+  </footer>
+</main>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var data = JSON.parse(document.getElementById("wc-data").textContent);
+  var mode = (data.wc && data.wc.mode) || "live";
+  var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var isPreview = mode === "preview";
+  if (isPreview) root.classList.add("static");
+
+  /* ── Scroll-in animations ─────────────────────────────────────── */
+  var envelope = document.getElementById("envelope");
+  var jharokha = document.getElementById("jharokha");
+  if (isPreview || !("IntersectionObserver" in window)) {
+    Array.prototype.forEach.call(document.querySelectorAll(".ap"), function (el) { el.classList.add("in"); });
+    if (envelope) envelope.classList.add("open");
+    if (jharokha) jharokha.classList.add("open");
+  } else {
+    var seen = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add(entry.target === envelope || entry.target === jharokha ? "open" : "in");
+        seen.unobserve(entry.target);
+      });
+    }, { threshold: 0.18, rootMargin: "0px 0px -6% 0px" });
+    Array.prototype.forEach.call(document.querySelectorAll(".ap"), function (el) { seen.observe(el); });
+    if (envelope) seen.observe(envelope);
+    if (jharokha) seen.observe(jharokha);
+  }
+
+  /* ── Parallax on the night-sky landscape ──────────────────────── */
+  var layers = Array.prototype.slice.call(document.querySelectorAll(".landscape .layer"));
+  if (layers.length && !isPreview && !reduceMotion) {
+    var ticking = false;
+    var update = function () {
+      ticking = false;
+      var y = window.scrollY;
+      if (y > window.innerHeight * 1.2) return;
+      layers.forEach(function (layer) {
+        layer.style.transform = "translateY(" + (y * Number(layer.getAttribute("data-depth")) * 0.5).toFixed(1) + "px)";
+      });
+    };
+    window.addEventListener("scroll", function () { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+  }
+
+  /* ── Music: a music-box tune in a pentatonic scale over a soft pad,
+        synthesised with Web Audio (no audio file). Starts on the guest's
+        first tap, because browsers only allow sound after one. ─────── */
+  var Ctx = window.AudioContext || window.webkitAudioContext;
+  var button = document.getElementById("music");
+  var wanted = data.playMusic !== false && !!Ctx && !isPreview;
+  var audio = null, timer = null, playing = false, step = 0, nextAt = 0;
+  var N = { A4: 440, B4: 493.88, D5: 587.33, E5: 659.25, Fs5: 739.99, A5: 880, B5: 987.77, D6: 1174.66 };
+  var TUNE = ["D5", "Fs5", "A5", "B5", "A5", "Fs5", "E5", "D5", 0, "E5", "Fs5", "A5", "Fs5", "E5", "D5", 0,
+              "B4", "D5", "E5", "Fs5", "E5", "D5", "B4", "A4", 0, "D5", "E5", "Fs5", "A5", "B5", "D6", 0];
+  var STEP = 0.36;
+
+  function setup() {
+    var ctx = new Ctx();
+    var master = ctx.createGain();
+    master.gain.value = 0;
+    var delay = ctx.createDelay(1);
+    delay.delayTime.value = STEP * 1.5;
+    var feedback = ctx.createGain();
+    feedback.gain.value = 0.28;
+    var wet = ctx.createGain();
+    wet.gain.value = 0.3;
+    master.connect(ctx.destination);
+    master.connect(delay);
+    delay.connect(feedback);
+    feedback.connect(delay);
+    delay.connect(wet);
+    wet.connect(ctx.destination);
+    // A soft pad on D and A that breathes slowly.
+    var pad = ctx.createGain();
+    pad.gain.value = 0.018;
+    var lfo = ctx.createOscillator();
+    var lfoGain = ctx.createGain();
+    lfo.frequency.value = 0.12;
+    lfoGain.gain.value = 0.008;
+    lfo.connect(lfoGain);
+    lfoGain.connect(pad.gain);
+    lfo.start();
+    [146.83, 220, 293.66].forEach(function (f) {
+      var o = ctx.createOscillator();
+      o.type = "sine";
+      o.frequency.value = f;
+      o.connect(pad);
+      o.start();
+    });
+    pad.connect(master);
+    return { ctx: ctx, master: master };
+  }
+  function chime(freq, when) {
+    var ctx = audio.ctx;
+    [[1, 0.07, "sine"], [2.01, 0.025, "sine"], [3.98, 0.008, "triangle"]].forEach(function (p) {
+      var o = ctx.createOscillator();
+      var g = ctx.createGain();
+      o.type = p[2];
+      o.frequency.value = freq * p[0];
+      g.gain.setValueAtTime(0.0001, when);
+      g.gain.exponentialRampToValueAtTime(p[1], when + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, when + 1.9);
+      o.connect(g);
+      g.connect(audio.master);
+      o.start(when);
+      o.stop(when + 2);
+    });
+  }
+  function schedule() {
+    while (nextAt < audio.ctx.currentTime + 0.25) {
+      var note = TUNE[step % TUNE.length];
+      if (note) chime(N[note], nextAt);
+      nextAt += STEP;
+      step++;
+    }
+  }
+  function play() {
+    if (!wanted) return;
+    try {
+      if (!audio) audio = setup();
+      if (audio.ctx.state === "suspended") audio.ctx.resume();
+      audio.master.gain.cancelScheduledValues(audio.ctx.currentTime);
+      audio.master.gain.setTargetAtTime(0.9, audio.ctx.currentTime, 0.5);
+      nextAt = audio.ctx.currentTime + 0.1;
+      if (!timer) timer = setInterval(schedule, 60);
+      playing = true;
+    } catch (e) { playing = false; }
+    sync();
+  }
+  function pause() {
+    playing = false;
+    if (audio) audio.master.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.2);
+    clearInterval(timer);
+    timer = null;
+    sync();
+  }
+  function sync() {
+    button.classList.remove("waiting");
+    button.setAttribute("aria-pressed", playing ? "true" : "false");
+    button.setAttribute("aria-label", playing ? "Pause music" : "Play music");
+  }
+  if (wanted) {
+    button.hidden = false;
+    var stoppedByGuest = false;
+    button.addEventListener("click", function (event) {
+      event.stopPropagation();
+      if (playing) { stoppedByGuest = true; pause(); } else { stoppedByGuest = false; play(); }
+    });
+    var firstTap = function () {
+      document.removeEventListener("pointerdown", firstTap, true);
+      document.removeEventListener("keydown", firstTap, true);
+      if (!stoppedByGuest && !playing) play();
+    };
+    document.addEventListener("pointerdown", firstTap, true);
+    document.addEventListener("keydown", firstTap, true);
+    var hiddenPause = false;
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden && playing) { hiddenPause = true; pause(); }
+      else if (!document.hidden && hiddenPause) { hiddenPause = false; play(); }
+    });
+  }
+
+  /* ── Countdown ────────────────────────────────────────────────── */
+  var box = document.getElementById("countdown");
+  var d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(data.weddingDate || "");
+  if (box && d) {
+    var t = /^(\d{2}):(\d{2})$/.exec(data.weddingTime || "");
+    var target = new Date(+d[1], +d[2] - 1, +d[3], t ? +t[1] : 12, t ? +t[2] : 0).getTime();
+    var labels = ["Days", "Hours", "Mins", "Secs"];
+    var cells = [];
+    labels.forEach(function (label, i) {
+      if (i) { var sep = document.createElement("span"); sep.className = "sep"; sep.textContent = ":"; box.appendChild(sep); }
+      var cell = document.createElement("div");
+      var b = document.createElement("b");
+      var s = document.createElement("small");
+      s.textContent = label;
+      cell.appendChild(b);
+      cell.appendChild(s);
+      box.appendChild(cell);
+      cells.push(b);
+    });
+    box.setAttribute("role", "timer");
+    var countdownTimer;
+    var tick = function () {
+      var left = Math.max(0, Math.floor((target - Date.now()) / 1000));
+      if (!left) {
+        box.textContent = "";
+        var p = document.createElement("p");
+        p.className = "cd-done";
+        p.textContent = "The celebrations have begun!";
+        box.appendChild(p);
+        clearInterval(countdownTimer);
+        return;
+      }
+      var parts = [Math.floor(left / 86400), Math.floor(left % 86400 / 3600), Math.floor(left % 3600 / 60), left % 60];
+      parts.forEach(function (n, i) { cells[i].textContent = (n < 10 ? "0" : "") + n; });
+      box.setAttribute("aria-label", parts[0] + " days and " + parts[1] + " hours to go");
+    };
+    tick();
+    countdownTimer = setInterval(tick, 1000);
+  }
+
+  /* ── Photo strip: dots, and a gentle autoplay that stops once the
+        guest swipes. ─────────────────────────────────────────────── */
+  var strip = document.getElementById("strip");
+  if (strip && strip.children.length > 1) {
+    var slides = Array.prototype.slice.call(strip.children);
+    var dotsBox = document.getElementById("strip-dots");
+    var current = 0, auto = null;
+    var dots = slides.map(function (slide, i) {
+      var dot = document.createElement("button");
+      dot.type = "button";
+      dot.setAttribute("aria-label", "Photo " + (i + 1) + " of " + slides.length);
+      dot.addEventListener("click", function () { stopAuto(); go(i); });
+      dotsBox.appendChild(dot);
+      return dot;
+    });
+    var go = function (i) {
+      var slide = slides[(i + slides.length) % slides.length];
+      strip.scrollTo({ left: slide.offsetLeft - (strip.clientWidth - slide.clientWidth) / 2, behavior: reduceMotion ? "auto" : "smooth" });
+    };
+    var mark = function () { dots.forEach(function (dot, i) { dot.setAttribute("aria-current", i === current ? "true" : "false"); }); };
+    var stopAuto = function () { clearInterval(auto); auto = null; };
+    mark();
+    if ("IntersectionObserver" in window) {
+      var watch = new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) { if (e.isIntersecting) { current = slides.indexOf(e.target); mark(); } });
+      }, { root: strip, threshold: 0.6 });
+      slides.forEach(function (s) { watch.observe(s); });
+    }
+    strip.addEventListener("pointerdown", stopAuto);
+    strip.addEventListener("touchstart", stopAuto, { passive: true });
+    if (!isPreview && !reduceMotion) auto = setInterval(function () { go(current + 1); }, 4000);
+  }
+})();
+</script>
+</body>
+</html>

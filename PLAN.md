@@ -405,7 +405,8 @@ Each phase ends with something working that can be demoed. Tick tasks off as the
 - [x] Dashboard lists invitations; `/dashboard/orders` shows paid orders
 - [x] Order confirmation email
 - [x] Tests: 15 e2e (bad signature, idempotent and concurrent verify, ownership, webhook dedupe, amount mismatch, unknown orders, 503 without keys, DB price) and 6 unit; plus a browser run of the whole flow with only the Razorpay popup stubbed
-- [ ] **Your step:** add Razorpay **test** keys to the backend `.env`, enable auto-capture, register the webhook, then make one test payment (see the backend README)
+- [x] **Your step:** add Razorpay **test** keys to the backend `.env` and make one test payment. Done 2026-12-07: a browser run through the real Razorpay test checkout (Netbanking demo bank) — "Success" made the order PAID (captured automatically) and opened the editor; "Failure" left it unpaid with Razorpay's retry screen
+- [ ] **Your step:** register the webhook (needs the deployed site or a tunnel), and sort out refunds: Razorpay answers "invalid request sent" to every refund of a captured test payment, even an empty-body one, so it's an account setting (see HANDOFF.md §5)
 
 > **Notes:** Razorpay is called with `fetch` (one endpoint, no SDK). Payments are treated as complete when the checkout signature is valid, so turn on **automatic capture** in the Razorpay dashboard, or authorised payments get refunded. Failed payment attempts are only logged, because the customer can retry on the same order; REFUNDED arrived with refunds in Phase 8. Login doesn't require a verified email to buy (less friction); receipts go to the account email.
 
@@ -504,7 +505,7 @@ Each phase ends with something working that can be demoed. Tick tasks off as the
 - [x] Invite links everywhere use `inviteUrl(slug)` (subdomain)
 - [x] Privacy Policy: invitation pages may load fonts from Google Fonts
 
-> **Notes:** the starter designs (Royal Marigold, Sage & Linen) were ported to Liquid HTML with their ornaments as inline SVG symbols, and their thumbnails moved to `templates/<slug>/assets/thumbnail.webp`. Rendered pages get their sandbox from a CSP header (live and sample pages) or the iframe's `sandbox` attribute plus a `<meta>` CSP (`srcdoc` previews). Template asset files are served with `Cross-Origin-Resource-Policy: cross-origin` and `Access-Control-Allow-Origin: *`, because sandboxed pages have an opaque origin (in production, the R2 bucket's CORS must allow GET from any origin, for fonts). `pnpm thumbnails` now screenshots the API's sample pages into `thumbnails/` for upload. Tests: 124 unit, 109 e2e (16 new in `test/html-templates.e2e-spec.ts`).
+> **Notes:** the starter designs (Royal Marigold, Sage & Linen) were ported to Liquid HTML with their ornaments as inline SVG symbols, and their thumbnails moved to `templates/<slug>/assets/thumbnail.webp`. Rendered pages get their sandbox from a CSP header (live and sample pages) or the iframe's `sandbox` attribute plus a `<meta>` CSP (`srcdoc` previews). Template asset files are served with `Cross-Origin-Resource-Policy: cross-origin` and `Access-Control-Allow-Origin: *`, because sandboxed pages have an opaque origin (in production, the R2 bucket's CORS must allow GET from any origin, for fonts). `pnpm thumbnails` now screenshots the API's sample pages into `thumbnails/` for upload. Tests: 124 unit, 109 e2e (16 new in `test/html-templates.e2e-spec.ts`). **Later (2026-12-07):** a third starter design, *Saffron Ghat* (Indian, ₹1,999), written straight as HTML: a temple-doors opening screen, soft tanpura-and-bells music synthesised with Web Audio (no audio file), swipeable event cards, an embedded Google map of the venue, meet the couple, RSVP link, things to know, and Instagram/live-stream links. All artwork is original inline SVG. Then a fourth, *Starlit Mandir* (Indian, ₹2,499): the owner asked for the look, components and animations of their reference invitation, so it follows the same sequence of scenes, palette, free Google Fonts and kinds of motion, with all-new SVG artwork and text — an aurora sky over a hilltop temple with parallax, a purple damask invitation with a kalash medallion, gold oval frames with bows for events (photo or coloured motif), a paper map card, an envelope that opens, a pink "meet the couple" room with a golden shrine, a photo strip, a scalloped RSVP seal, illustrated notes, a jharokha whose shutters open, a countdown in a dotted night forest, and a synthesised music-box tune that starts on the first tap.
 
 **Deploying:** the invite host needs a wildcard DNS record and a wildcard domain on Vercel (`*.xyz.com`, which needs Vercel's nameservers). Locally, `http://<slug>.localhost:3000` works without any setup in Chrome, Edge and Firefox.
 
@@ -530,12 +531,12 @@ Each phase ends with something working that can be demoed. Tick tasks off as the
 The build plan is complete. The remaining work, in order (details in HANDOFF.md §5–§8):
 
 **Owner's steps**
-- [ ] Approve merging the phase branches into `main` and pushing both repos (Render deploys from `main`)
-- [ ] Razorpay test keys → one test payment → webhook (including refund events) → live keys after activation
+- [ ] Approve merging the phase branches into `main` (the Phase 9 branch is pushed; Render deploys from `main`)
+- [ ] Razorpay: ~~test keys → one test payment~~ (done 2026-12-07) → fix refunds on the Razorpay account → webhook (including refund events) → live keys after activation
 - [ ] Cloudflare R2 bucket, token, custom domain and CORS; SMTP provider
 - [ ] Deploy (backend README → "Deploying") and check the client IP in the Render logs
 - [ ] Real business details in `src/config/legal.ts`, a lawyer's review, then `isPlaceholder: false`
-- [ ] Look at both designs on a real phone
+- [ ] Look at the four starter designs on a real phone (Saffron Ghat and Starlit Mandir: also listen to the music)
 
 **Engineering**
 - [ ] Fix the dev-only instant-navigation validation error on `/templates/royal-marigold/preview` (HANDOFF.md §6)

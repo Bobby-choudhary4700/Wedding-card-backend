@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-06. Update this file at the end of every working session._
+_Last updated: 2026-12-07. Update this file at the end of every working session._
 
 > Copied in both repos (`Wedding-Card` and `Wedding-card-backend`), like PLAN.md. Change both copies together.
 
@@ -10,12 +10,12 @@ _Last updated: 2026-12-06. Update this file at the end of every working session.
 
 ## 1. Where things stand
 
-Build phases 0 to 9 (PLAN.md §9) are **done in code, tested, and committed**. Phase 9 (HTML designs managed by admins, invitations on subdomains) is the latest. Branch `phase-9-html-templates`, which contains every phase, is **pushed to GitHub** in both repos (2026-12-06). **`main` on GitHub is still only "Initial commit"**, and the site has not been deployed.
+Build phases 0 to 9 (PLAN.md §9) are **done in code, tested, and committed**. Phase 9 (HTML designs managed by admins, invitations on subdomains) is the latest. Branch `phase-9-html-templates`, which contains every phase, is **pushed to GitHub** in both repos (last push 2026-12-07, which added two starter designs, Saffron Ghat and Starlit Mandir, and the Razorpay test-mode results). **`main` on GitHub is still only "Initial commit"**, and the site has not been deployed.
 
 What works end to end locally:
 - **The public site:** home page, catalog and design pages, with SEO and legal pages.
 - **Accounts:** email/password and Google sign-in.
-- **Buying:** Razorpay checkout (offline in tests).
+- **Buying:** Razorpay checkout (offline in the e2e tests). Tried for real in Razorpay **test mode** on 2026-12-07: success and failure both work; refunds are refused by Razorpay (§5).
 - **The editor:** live preview and photo uploads.
 - **Publishing:** to `https://<slug>.<site>/` (locally `http://<slug>.localhost:3000`).
 - **The admin dashboard:** revenue, orders and refunds, customers and account deletion, catalog editing, and (Phase 9) adding designs as HTML pages with their files.
@@ -29,6 +29,7 @@ What's blocked on the owner (not on code) is in §5.
 |---|---|---|
 | Current branch | `phase-9-html-templates` | `phase-9-html-templates` |
 | Phase 9 commit | `d8904b5` Phase 9: HTML designs managed by admins… | `822c428` Phase 9: admin design workbench… |
+| Latest commit (2026-12-07) | "Starter designs Saffron Ghat and Starlit Mandir" | "Starter designs Saffron Ghat and Starlit Mandir" |
 | `main` on GitHub | Only "Initial commit" | Only "Initial commit" |
 | Pushed? | `phase-9-html-templates` only (tracks `origin`) | `phase-9-html-templates` only (tracks `origin`) |
 
@@ -43,20 +44,21 @@ What's blocked on the owner (not on code) is in §5.
 - **Frontend:** `pnpm dev` serves http://localhost:3000, and proxies `/api/*` to the backend.
 - **Postgres:** local, database `wedding` on `localhost:5432`. The **e2e tests use this same database**, see §7.
 
-**Backend `.env`:** the file has every variable, but these are empty:
+**Backend `.env`:** the file has every variable. On the owner's machine `JWT_ACCESS_SECRET`, `ADMIN_EMAIL` / `ADMIN_PASSWORD` and Razorpay **test** keys (`rzp_test_…`) are now filled in; these are still empty:
 
 | Empty | Effect locally |
 |---|---|
-| `JWT_ACCESS_SECRET` | **The API refuses to start.** Fill it with `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`, or start with it inline: `JWT_ACCESS_SECRET=<32+ chars> pnpm start:dev` |
 | `SMTP_URL` | Emails and their links are printed to the API log |
-| `RAZORPAY_*` | Checkout and refunds answer 503 `PAYMENTS_UNAVAILABLE` (the e2e tests use a fake gateway) |
 | `R2_*` | Photo uploads and design files go to the local `./uploads` folder, the development stand-in |
 | `GOOGLE_*` | No "Continue with Google" |
-| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `pnpm db:seed` creates no admin. Set them and re-run the seed to get one, then open `/admin` |
+
+On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (generate one with `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`); without `RAZORPAY_*` checkout and refunds answer 503 `PAYMENTS_UNAVAILABLE`; without `ADMIN_EMAIL` / `ADMIN_PASSWORD` the seed creates no admin.
+
+**Testing a payment locally:** in the Razorpay test window, enter any valid-looking mobile number (Razorpay rejects ones like 9999999999), choose **Netbanking**, pick a bank, then press **Success** or **Failure** on the demo bank page. Headless runs need `--disable-popup-blocking`, because the demo bank opens in a popup.
 
 **Checks** (the Commands section in each repo's CLAUDE.md has the full list):
-- **Backend:** `pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e`. Last run (2026-12-06): **124 unit and 109 e2e tests pass.**
-- **Frontend:** `pnpm typecheck && pnpm lint && pnpm build`. Last run (2026-12-06): all pass.
+- **Backend:** `pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e`. Last run (2026-12-07): **124 unit and 109 e2e tests pass.**
+- **Frontend:** `pnpm typecheck && pnpm lint && pnpm build`. Last run (2026-12-07): all pass.
 
 ## 4. Decisions already made (don't reopen without the owner)
 
@@ -70,14 +72,14 @@ What's blocked on the owner (not on code) is in §5.
 - **Account deletion:** anonymises the user. Invitations, photos, sessions and links are deleted; orders are kept for tax records. Admins can't be deleted this way.
 - **Catalog ownership:** after a design exists, its name, description, category, tags, price, visibility, order and SEO text belong to the admin. `pnpm db:seed` only syncs code-owned fields; `SEED_RESET_CATALOG=1` overrides that.
 - **No toast library and no `loading.tsx`.** Every action already shows inline feedback, and every page already streams behind `<Suspense>`.
-- **Designs are single HTML pages (Phase 9).** Liquid placeholders, a manifest block for the fields, files uploaded per design, JavaScript allowed. No block-based builder. Every rendered page is sandboxed (CSP `sandbox`, opaque origin, `connect-src 'none'`). The two starter designs were ported to HTML and live in the backend's `templates/`. Guide: backend `templates/README.md`.
+- **Designs are single HTML pages (Phase 9).** Liquid placeholders, a manifest block for the fields, files uploaded per design, JavaScript allowed. No block-based builder. Every rendered page is sandboxed (CSP `sandbox`, opaque origin, `connect-src 'none'`). The starter designs live in the backend's `templates/`: Royal Marigold and Sage & Linen (ported from the old React designs) and Saffron Ghat (2026-12-07, written as HTML; it covers the feature list of the owner's reference invitation with original artwork: opening temple doors, synthesised tanpura music, swipeable event cards, an embedded venue map, meet the couple, RSVP link, things to know, Instagram/live-stream links), and Starlit Mandir (2026-12-07, the owner asked for the look, components and animations of the reference invitation: the same scene sequence, palette, free Google Fonts and kinds of motion, with all-new SVG artwork and text: an aurora sky over a hilltop temple with parallax, a purple damask invitation with a kalash medallion, gold oval frames with bows for events (a photo or a coloured motif), a paper map card, an envelope that opens, a pink "meet the couple" room with a golden shrine, a photo strip, a scalloped RSVP seal, illustrated notes, a jharokha whose shutters open, a countdown in a dotted night forest, and a synthesised music-box tune that starts on the first tap). Guide: backend `templates/README.md`.
 - **Invitations live on subdomains**, `https://<slug>.<site>/` (owner's choice, e.g. `https://raj-khushi-wedding.xyz.com/`). Old `/i/<slug>` links redirect. Production needs wildcard DNS and a wildcard domain on Vercel.
 
 ## 5. Waiting on the owner
 
 1. **Say yes or no to merging into `main`** (see §2).
 2. **Razorpay:**
-   - add test keys and make one test payment;
+   - ~~add test keys and make one test payment~~ Done 2026-12-07 with test keys: a full checkout through Razorpay test Netbanking ("Success") made the order PAID and opened the editor; "Failure" left the order unpaid with Razorpay's retry screen. **Refunds are refused by Razorpay** ("invalid request sent", even for an empty-body refund of a captured test payment), so it's an account setting, not our code: try a refund of a test payment in the Razorpay dashboard, and ask Razorpay support if that fails too;
    - turn on automatic capture;
    - register the webhook with `payment.captured`, `order.paid`, `payment.failed`, `refund.created`, `refund.processed` and `refund.failed`;
    - later, switch to live keys (Razorpay activation needs the legal pages).
@@ -87,7 +89,7 @@ What's blocked on the owner (not on code) is in §5.
    - the Render Blueprint, then seed from a laptop with a temporary IP allow-list entry, then Vercel, then the webhook;
    - then the **client-IP check** in the Render logs.
 6. **Legal:** real business details in `src/config/legal.ts`, a lawyer's review, then `isPlaceholder: false`.
-7. **Look at both designs** on a real phone. Headless screenshots look right.
+7. **Look at all four starter designs** on a real phone. Headless screenshots look right.
 8. **For subdomain invitations:** a wildcard DNS record (`*.your-site.example`) and the wildcard domain on Vercel (needs Vercel's nameservers), plus the R2 CORS rule allowing GET from any origin (backend README → "Photo uploads").
 
 ## 6. Known issues and loose ends
