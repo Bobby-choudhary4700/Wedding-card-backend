@@ -340,6 +340,141 @@ describe('Orders & payments (e2e)', () => {
     });
   });
 
+  describe('receipts', () => {
+    const RECEIPT = /^WC-\d{4}-\d{2}-\d{6}$/;
+
+    async function pay(cookies: string) {
+      const { razorpayOrderId, orderId } = await checkout(cookies);
+      const payId = paymentId();
+      await http()
+        .post('/v1/orders/verify')
+        .set('Cookie', cookies)
+        .send({
+          razorpayOrderId,
+          razorpayPaymentId: payId,
+          razorpaySignature: sign(razorpayOrderId, payId),
+        })
+        .expect(200);
+      return { orderId, payId };
+    }
+
+    /** The payment method is fetched after the payment, asynchronously. */
+    async function receiptOf(cookies: string, orderId: string) {
+      for (let i = 0; i < 20; i++) {
+        const res = await http()
+          .get(`/v1/orders/${orderId}`)
+          .set('Cookie', cookies)
+          .expect(200);
+        if (res.body.paymentMethod || i === 19) return res.body;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    }
+
+    it('gives a paid order a receipt number, the payment method and the customer', async () => {
+      const cookies = await signUp('receipt');
+      await http()
+        .patch('/v1/users/me')
+        .set('Cookie', cookies)
+        .send({ phone: '9876543210' })
+        .expect(200);
+      const { orderId, payId } = await pay(cookies);
+
+      const receipt = await receiptOf(cookies, orderId);
+      expect(receipt).toMatchObject({
+        id: orderId,
+        status: 'PAID',
+        amountInPaise: PRICE,
+        paymentMethod: 'Card · Visa •••• 1111',
+        razorpayPaymentId: payId,
+        customer: { name: 'Priya', phone: '9876543210' },
+      });
+      expect(receipt.receiptNumber).toMatch(RECEIPT);
+
+      const list = await http()
+        .get('/v1/orders')
+        .set('Cookie', cookies)
+        .expect(200);
+      expect(list.body[0].receiptNumber).toBe(receipt.receiptNumber);
+
+      // The payment email links to it.
+      await new Promise((r) => setTimeout(r, 300));
+      const mail = t.mail.sent.find((m) =>
+        m.text.includes(`/dashboard/orders/${orderId}`),
+      );
+      expect(mail?.subject).toMatch(/Payment received/);
+    });
+
+    it('pre-fills the phone number at checkout', async () => {
+      const cookies = await signUp('prefill');
+      await http()
+        .patch('/v1/users/me')
+        .set('Cookie', cookies)
+        .send({ phone: '9876543210' })
+        .expect(200);
+      const res = await http()
+        .post('/v1/orders')
+        .set('Cookie', cookies)
+        .set(
+          'X-Forwarded-For',
+          `203.0.113.${Math.floor(Math.random() * 250) + 1}`,
+        )
+        .send({ templateSlug: TPL })
+        .expect(201);
+      expect(res.body.prefill).toMatchObject({ contact: '+919876543210' });
+    });
+
+    it('numbers concurrent payments without duplicates or gaps', async () => {
+      const buyers = await Promise.all(
+        Array.from({ length: 5 }, (_, i) => signUp(`receipt-race-${i}`)),
+      );
+      const paid = await Promise.all(buyers.map((c) => pay(c)));
+      const orders = await t.prisma.order.findMany({
+        where: { id: { in: paid.map((p) => p.orderId) } },
+        select: { receiptNumber: true },
+      });
+      const numbers = orders
+        .map((o) => Number(o.receiptNumber!.slice(-6)))
+        .sort((a, b) => a - b);
+      expect(new Set(numbers).size).toBe(5);
+      // Consecutive, unless another suite paid at the same moment.
+      expect(numbers[4] - numbers[0]).toBeLessThan(5 + 20);
+      for (const o of orders) expect(o.receiptNumber).toMatch(RECEIPT);
+    });
+
+    it('still has a receipt when Razorpay cannot tell the payment method', async () => {
+      const cookies = await signUp('receipt-nomethod');
+      t.gateway.payment = null;
+      try {
+        const { orderId } = await pay(cookies);
+        await new Promise((r) => setTimeout(r, 200));
+        const res = await http()
+          .get(`/v1/orders/${orderId}`)
+          .set('Cookie', cookies)
+          .expect(200);
+        expect(res.body.paymentMethod).toBeNull();
+        expect(res.body.receiptNumber).toMatch(RECEIPT);
+      } finally {
+        t.gateway.payment = {
+          method: 'card',
+          card: { network: 'Visa', last4: '1111' },
+        };
+      }
+    });
+
+    it('leaves unpaid orders without a number', async () => {
+      const cookies = await signUp('receipt-unpaid');
+      const { orderId } = await checkout(cookies);
+      const res = await http()
+        .get(`/v1/orders/${orderId}`)
+        .set('Cookie', cookies)
+        .expect(200);
+      expect(res.body).toMatchObject({
+        status: 'CREATED',
+        receiptNumber: null,
+      });
+    });
+  });
+
   describe('Razorpay webhook', () => {
     it('rejects an invalid signature', async () => {
       const res = await webhook(captured('order_whatever'), {

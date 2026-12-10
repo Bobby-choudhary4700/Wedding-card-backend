@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MediaModule } from '../media/media.module.js';
 import { OrdersModule } from '../orders/orders.module.js';
 import { TemplatesModule } from '../templates/templates.module.js';
+import { UsersModule } from '../users/users.module.js';
 import { AdminAccountsService } from './admin-accounts.service.js';
 import { AdminCatalogService } from './admin-catalog.service.js';
 import { AdminQueriesService } from './admin-queries.service.js';
@@ -13,7 +14,7 @@ import { AdminController } from './admin.controller.js';
  * money moves only through OrdersService (refunds), never here directly.
  */
 @Module({
-  imports: [OrdersModule, MediaModule, TemplatesModule],
+  imports: [OrdersModule, MediaModule, TemplatesModule, UsersModule],
   controllers: [AdminController],
   providers: [
     AdminQueriesService,

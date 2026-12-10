@@ -20,6 +20,8 @@ enum Role {
 enum VerificationTokenType {
   EMAIL_VERIFY
   PASSWORD_RESET
+  /// Confirms a new email address; the address waits in `newEmail` until the link is opened.
+  EMAIL_CHANGE
 }
 
 model User {
@@ -29,6 +31,9 @@ model User {
   /// Null for accounts that have only ever signed in with Google.
   passwordHash  String?
   name          String
+  /// Optional Indian mobile number, 10 digits without +91. Shown on receipts
+  /// and used to pre-fill checkout.
+  phone         String?
   role          Role      @default(USER)
   emailVerified DateTime?
   googleId      String?   @unique
@@ -76,6 +81,8 @@ model VerificationToken {
   tokenHash String                @unique
   expiresAt DateTime
   usedAt    DateTime?
+  /// EMAIL_CHANGE only: the address being confirmed.
+  newEmail  String?
   createdAt DateTime              @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -168,6 +175,12 @@ model Order {
   refundedAt        DateTime?
   /// The admin who issued the refund here; null when it came from the Razorpay dashboard.
   refundedById      String?
+  /// Sequential per Indian financial year, e.g. "WC-2026-27-000123". Given out
+  /// in the same transaction that marks the order PAID, so there are no gaps.
+  receiptNumber     String?     @unique
+  /// How the customer paid, for the receipt, e.g. "UPI" or "Card · Visa •••• 1111".
+  /// Fetched from Razorpay after payment (best effort, so it can be null).
+  paymentMethod     String?
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
 
@@ -227,6 +240,13 @@ model Media {
 
   @@index([invitationId])
   @@index([confirmedAt, createdAt])
+}
+
+/// The last receipt number used in each Indian financial year (April to March).
+model ReceiptCounter {
+  /// e.g. "2026-27"
+  period String @id
+  last   Int
 }
 
 /// Razorpay webhook deliveries already processed (by X-Razorpay-Event-Id), so retries are no-ops.

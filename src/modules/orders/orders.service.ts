@@ -26,6 +26,11 @@ import {
   type VerifyPaymentInput,
   type WebhookPayload,
 } from './orders.schemas.js';
+import {
+  describePaymentMethod,
+  financialYearOf,
+  formatReceiptNumber,
+} from './receipts.js';
 
 /** An unpaid order for the same design is reused for this long (no new Razorpay order on every retry). */
 const REUSE_WINDOW_MS = 30 * 60 * 1000;
@@ -38,7 +43,8 @@ export interface CheckoutSession {
   /** Public Razorpay key for Checkout.js. */
   keyId: string;
   template: { slug: string; name: string };
-  prefill: { name: string; email: string };
+  /** `contact` is the account's phone number (+91…), when it has one. */
+  prefill: { name: string; email: string; contact?: string };
 }
 
 export interface OrderSummary {
@@ -51,6 +57,16 @@ export interface OrderSummary {
   refundedAt: string | null;
   template: { slug: string; name: string };
   invitationId: string | null;
+  /** Set once paid, e.g. "WC-2026-27-000123". */
+  receiptNumber: string | null;
+  /** e.g. "UPI" or "Card · Visa •••• 1111"; null if unknown. */
+  paymentMethod: string | null;
+}
+
+/** One order with what its receipt shows. */
+export interface OrderDetail extends OrderSummary {
+  razorpayPaymentId: string | null;
+  customer: { name: string; email: string; phone: string | null };
 }
 
 type OrderWithTemplate = Order & { template: Template };
@@ -124,7 +140,11 @@ export class OrdersService {
       currency: order.currency,
       keyId: this.gateway.keyId,
       template: { slug: template.slug, name: template.name },
-      prefill: { name: user.name, email: user.email },
+      prefill: {
+        name: user.name,
+        email: user.email,
+        ...(user.phone && { contact: `+91${user.phone}` }),
+      },
     };
   }
 
@@ -235,13 +255,20 @@ export class OrdersService {
     return rows.map(toOrderSummary);
   }
 
-  async getForUser(userId: string, orderId: string): Promise<OrderSummary> {
+  async getForUser(userId: string, orderId: string): Promise<OrderDetail> {
     const row = await this.prisma.order.findFirst({
       where: { id: orderId, userId },
-      include: summaryInclude,
+      include: {
+        ...summaryInclude,
+        user: { select: { name: true, email: true, phone: true } },
+      },
     });
     if (!row) throw orderNotFound();
-    return toOrderSummary(row);
+    return {
+      ...toOrderSummary(row),
+      razorpayPaymentId: row.razorpayPaymentId,
+      customer: row.user,
+    };
   }
 
   /**
@@ -446,11 +473,26 @@ export class OrdersService {
     razorpayPaymentId: string,
   ): Promise<{ invitationId: string; newlyPaid: boolean }> {
     const result = await this.prisma.$transaction(async (tx) => {
+      const paidAt = new Date();
       const { count } = await tx.order.updateMany({
         where: { id: order.id, status: 'CREATED' },
-        data: { status: 'PAID', razorpayPaymentId, paidAt: new Date() },
+        data: { status: 'PAID', razorpayPaymentId, paidAt },
       });
       if (count === 1) {
+        // The next receipt number of this financial year. The upsert is one
+        // INSERT … ON CONFLICT DO UPDATE, which locks the counter row until
+        // this transaction ends, so concurrent payments get distinct numbers
+        // and a rolled-back payment leaves no gap.
+        const period = financialYearOf(paidAt);
+        const counter = await tx.receiptCounter.upsert({
+          where: { period },
+          create: { period, last: 1 },
+          update: { last: { increment: 1 } },
+        });
+        await tx.order.update({
+          where: { id: order.id },
+          data: { receiptNumber: formatReceiptNumber(period, counter.last) },
+        });
         const invitation = await this.invitations.createForOrder(tx, {
           userId: order.userId,
           orderId: order.id,
@@ -475,8 +517,30 @@ export class OrdersService {
     if (result.newlyPaid) {
       this.logger.log(`Order ${order.id} paid (${razorpayPaymentId})`);
       void this.sendConfirmation(order, razorpayPaymentId, result.invitationId);
+      void this.recordPaymentMethod(order.id, razorpayPaymentId);
     }
     return result;
+  }
+
+  /** Best effort, after the payment: the receipt shows "—" if this fails. */
+  private async recordPaymentMethod(
+    orderId: string,
+    paymentId: string,
+  ): Promise<void> {
+    try {
+      const payment = await this.gateway.fetchPayment(paymentId);
+      const paymentMethod = payment ? describePaymentMethod(payment) : null;
+      if (paymentMethod) {
+        await this.prisma.order.update({
+          where: { id: orderId },
+          data: { paymentMethod },
+        });
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Could not record the payment method of order ${orderId}: ${(error as Error).message}`,
+      );
+    }
   }
 
   private async sendConfirmation(
@@ -489,6 +553,7 @@ export class OrdersService {
         where: { id: order.userId },
       });
       await this.mail.sendOrderConfirmation(user.email, user.name, {
+        orderId: order.id,
         templateName: order.template.name,
         amountInPaise: order.amountInPaise,
         paymentId,
@@ -523,6 +588,8 @@ function toOrderSummary(
     refundedAt: o.refundedAt?.toISOString() ?? null,
     template: o.template,
     invitationId: o.invitation?.id ?? null,
+    receiptNumber: o.receiptNumber,
+    paymentMethod: o.paymentMethod,
   };
 }
 

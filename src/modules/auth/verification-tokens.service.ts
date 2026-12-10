@@ -13,6 +13,8 @@ export class VerificationTokensService {
     userId: string,
     type: VerificationTokenType,
     ttlMs: number,
+    /** EMAIL_CHANGE only: the address the link confirms. */
+    newEmail?: string,
   ): Promise<string> {
     const token = randomToken();
     await this.prisma.$transaction([
@@ -25,10 +27,24 @@ export class VerificationTokensService {
           type,
           tokenHash: sha256(token),
           expiresAt: new Date(Date.now() + ttlMs),
+          newEmail: newEmail ?? null,
         },
       }),
     ]);
     return token;
+  }
+
+  /** Like consume(), for EMAIL_CHANGE tokens: also returns the new address. */
+  async consumeEmailChange(
+    token: string,
+  ): Promise<{ userId: string; newEmail: string } | null> {
+    const userId = await this.consume(token, 'EMAIL_CHANGE');
+    if (!userId) return null;
+    const row = await this.prisma.verificationToken.findUnique({
+      where: { tokenHash: sha256(token) },
+      select: { newEmail: true },
+    });
+    return row?.newEmail ? { userId, newEmail: row.newEmail } : null;
   }
 
   /**

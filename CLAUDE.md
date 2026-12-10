@@ -65,7 +65,7 @@ Run from `Wedding-card-backend/`:
 | Regenerate the Prisma client | `pnpm db:generate` |
 | Sync the starter designs (`templates/`) and create/refresh the admin user | `pnpm db:seed` |
 | Validate the starter designs (no DB needed) | `pnpm templates:check` |
-| Test accounts for the frontend's browser tests | `pnpm e2e-users promote <x>@e2e.test` / `pnpm e2e-users cleanup` (only touches `@e2e.test` accounts; refuses in production) |
+| Test accounts for the frontend's browser tests | `pnpm e2e-users promote <x>@e2e.test` / `pnpm e2e-users paid-order <x>@e2e.test` (a fixture paid order for receipt tests) / `pnpm e2e-users cleanup` (only touches `@e2e.test` accounts; refuses in production) |
 | Local Postgres via Docker (optional) | `docker compose up -d` |
 
 Before you present backend work, run `pnpm typecheck && pnpm lint && pnpm test`, plus `pnpm test:e2e` when the database is available.
@@ -173,7 +173,7 @@ Full design: PLAN.md §4.2.
 
 ## Admin in code
 
-- Backend: `/v1/admin/*` lives in `src/modules/admin` with `@Roles('ADMIN')` on the controller and `Cache-Control: no-store` on reads. Reads are `AdminQueriesService`; anything that moves money or deletes data goes through a domain service (`OrdersService.refund`) or a dedicated one (`AdminAccountsService.deleteAccount`). Log every admin change with the admin's id.
+- Backend: `/v1/admin/*` lives in `src/modules/admin` with `@Roles('ADMIN')` on the controller and `Cache-Control: no-store` on reads. Reads are `AdminQueriesService`; anything that moves money or deletes data goes through a domain service (`OrdersService.refund`) or a dedicated one (`AdminAccountsService.deleteAccount`, which uses `AccountDeletionService`, shared with customers' self-service deletion). Log every admin change with the admin's id.
 - Designs: `AdminTemplatesService` (check, preview, create hidden, replace HTML with the compatibility guard, delete only without orders) and `TemplateAssetsService` (uploads: `PUT /admin/templates/:id/assets/:name` with the raw file as the body). Frontend: `/admin/templates/new` and the design page (`TemplateWorkbench`, `TemplateAssets`); call the `refreshCatalog()` Server Action after changes made straight through the API.
 - Catalog fields (name, description, category, tags, price, visibility, order, SEO) belong to the admin once a design exists; `syncTemplates` only syncs code-owned fields of the starter designs (HTML, schema, sample data, share text, assets, thumbnail). Don't make the seed overwrite catalog fields again.
 - Frontend: pages under `app/(site)/admin` call `requireAdmin(path)` inside `<Suspense>` (non-admins get a 404). Mutations that change public catalog data use a Server Action that calls the API and then `updateTag('templates')` (see `admin/templates/actions.ts`); other mutations call `apiFetch` and then `router.refresh()`. Destructive actions need a confirmation dialog that states the consequences.

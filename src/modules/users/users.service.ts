@@ -7,6 +7,8 @@ export interface PublicUser {
   id: string;
   email: string;
   name: string;
+  /** 10-digit Indian mobile number without +91, or null. */
+  phone: string | null;
   role: Role;
   emailVerified: boolean;
   hasPassword: boolean;
@@ -18,6 +20,7 @@ export function toPublicUser(user: User): PublicUser {
     id: user.id,
     email: user.email,
     name: user.name,
+    phone: user.phone,
     role: user.role,
     emailVerified: user.emailVerified !== null,
     hasPassword: user.passwordHash !== null,

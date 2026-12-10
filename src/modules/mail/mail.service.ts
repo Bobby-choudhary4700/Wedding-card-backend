@@ -3,7 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import nodemailer, { type Transporter } from 'nodemailer';
 import type { Env } from '../../config/env.schema.js';
 import {
+  emailChangedNoticeEmail,
+  emailChangeEmail,
   orderConfirmationEmail,
+  passwordChangedEmail,
   refundNoticeEmail,
   passwordResetEmail,
   verifyEmailEmail,
@@ -58,6 +61,7 @@ export class MailService implements OnModuleInit {
     to: string,
     name: string,
     order: {
+      orderId: string;
       templateName: string;
       amountInPaise: number;
       paymentId: string;
@@ -65,10 +69,30 @@ export class MailService implements OnModuleInit {
     },
   ): Promise<void> {
     const link = `${this.frontendUrl}/dashboard/invitations/${order.invitationId}`;
+    const receiptLink = `${this.frontendUrl}/dashboard/orders/${order.orderId}`;
     return this.send({
       to,
-      ...orderConfirmationEmail(name, { ...order, link }),
+      ...orderConfirmationEmail(name, { ...order, link, receiptLink }),
     });
+  }
+
+  /** Sent to the new address; the change happens when the link is opened. */
+  sendEmailChange(to: string, name: string, token: string): Promise<void> {
+    const link = `${this.frontendUrl}/confirm-email?token=${encodeURIComponent(token)}`;
+    return this.send({ to, ...emailChangeEmail(name, to, link) });
+  }
+
+  /** Sent to the old address once the change is confirmed. */
+  sendEmailChangedNotice(
+    to: string,
+    name: string,
+    newEmail: string,
+  ): Promise<void> {
+    return this.send({ to, ...emailChangedNoticeEmail(name, newEmail) });
+  }
+
+  sendPasswordChanged(to: string, name: string): Promise<void> {
+    return this.send({ to, ...passwordChangedEmail(name) });
   }
 
   sendRefundNotice(

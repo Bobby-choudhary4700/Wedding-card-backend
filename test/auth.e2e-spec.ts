@@ -65,6 +65,7 @@ describe('Auth (e2e)', () => {
         id: expect.any(String),
         email, // normalised
         name: 'Priya', // trimmed
+        phone: null,
         role: 'USER',
         emailVerified: false,
         hasPassword: true,

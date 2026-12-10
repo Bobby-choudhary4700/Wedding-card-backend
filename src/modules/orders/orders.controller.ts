@@ -20,6 +20,7 @@ import {
 import {
   OrdersService,
   type CheckoutSession,
+  type OrderDetail,
   type OrderSummary,
 } from './orders.service.js';
 
@@ -57,7 +58,7 @@ export class OrdersController {
   get(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: orderIdParamSchema }) id: string,
-  ): Promise<OrderSummary> {
+  ): Promise<OrderDetail> {
     return this.orders.getForUser(user.id, id);
   }
 }

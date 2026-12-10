@@ -12,6 +12,7 @@ import {
   type CreateGatewayOrder,
   type CreateGatewayRefund,
   type GatewayOrder,
+  type GatewayPayment,
   type GatewayRefund,
 } from '../../src/modules/payments/razorpay.gateway.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
@@ -53,6 +54,16 @@ export class FakePaymentGateway extends PaymentGateway {
       this.refundsByKey.set(input.idempotencyKey, refund);
     }
     return Promise.resolve(refund);
+  }
+
+  /** What fetchPayment answers; set to null to simulate Razorpay being unreachable. */
+  payment: GatewayPayment | null = {
+    method: 'card',
+    card: { network: 'Visa', last4: '1111' },
+  };
+
+  fetchPayment(): Promise<GatewayPayment | null> {
+    return Promise.resolve(this.payment);
   }
 }
 

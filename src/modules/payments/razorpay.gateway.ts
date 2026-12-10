@@ -31,6 +31,14 @@ export interface CreateGatewayRefund {
   notes: Record<string, string>;
 }
 
+/** The parts of a Razorpay payment we describe on receipts. */
+export interface GatewayPayment {
+  method?: string | null;
+  bank?: string | null;
+  wallet?: string | null;
+  card?: { network?: string | null; last4?: string | null } | null;
+}
+
 export interface GatewayRefund {
   id: string;
   /** "pending" or "processed" (Razorpay's final state). */
@@ -47,12 +55,22 @@ export abstract class PaymentGateway {
   abstract get keyId(): string;
   abstract createOrder(input: CreateGatewayOrder): Promise<GatewayOrder>;
   abstract refundPayment(input: CreateGatewayRefund): Promise<GatewayRefund>;
+  /** How a payment was made, for receipts. Null if Razorpay can't be asked. */
+  abstract fetchPayment(paymentId: string): Promise<GatewayPayment | null>;
 }
 
 const orderResponseSchema = z.object({ id: z.string().startsWith('order_') });
 const refundResponseSchema = z.object({
   id: z.string().startsWith('rfnd_'),
   status: z.string(),
+});
+const paymentResponseSchema = z.object({
+  method: z.string().nullish(),
+  bank: z.string().nullish(),
+  wallet: z.string().nullish(),
+  card: z
+    .object({ network: z.string().nullish(), last4: z.string().nullish() })
+    .nullish(),
 });
 const errorResponseSchema = z.object({
   error: z.object({ description: z.string().optional() }),
@@ -167,6 +185,37 @@ export class RazorpayGateway extends PaymentGateway {
       throw paymentsUnavailable();
     }
     return refundResponseSchema.parse(await res.json());
+  }
+
+  /**
+   * https://razorpay.com/docs/api/payments/fetch-with-id/ (with the card
+   * expanded for its network and last four digits). Best effort: a failure
+   * returns null and the receipt shows no payment method.
+   */
+  async fetchPayment(paymentId: string): Promise<GatewayPayment | null> {
+    if (!this.isEnabled) return null;
+    try {
+      const res = await fetch(
+        `https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}?expand[]=card`,
+        {
+          headers: { authorization: this.authorization() },
+          signal: AbortSignal.timeout(10_000),
+        },
+      );
+      if (!res.ok) {
+        this.logger.warn(
+          `Could not fetch payment ${paymentId}: HTTP ${res.status}`,
+        );
+        return null;
+      }
+      const parsed = paymentResponseSchema.safeParse(await res.json());
+      return parsed.success ? parsed.data : null;
+    } catch (error) {
+      this.logger.warn(
+        `Could not fetch payment ${paymentId}: ${(error as Error).message}`,
+      );
+      return null;
+    }
   }
 
   private authorization(): string {

@@ -260,7 +260,8 @@ All routes are prefixed `/v1`. 🔓 = public, 🔒 = logged in, 👑 = admin.
 | GET | `/users/me/sessions` | Signed-in devices |
 | DELETE | `/users/me/sessions/:id` | Sign out one device |
 | POST | `/users/me/sessions/revoke-others` | Sign out every other device |
-| DELETE | `/users/me` | `{ password \| confirmEmail }`; self-service deletion, refused for admins |
+| POST | `/users/me/email/confirm` | `{ token }`, public: the link from the email; changes the email and notifies the old address |
+| DELETE | `/users/me` | `{ confirmEmail, password? }`; self-service deletion, refused for admins |
 
 **Invitations**
 | Method | Path | |
@@ -300,13 +301,14 @@ Every state-changing request whose `Origin` header isn't `FRONTEND_URL` gets 403
 | `/templates/[slug]` | Prerendered + cached | Gallery, live preview, price, Buy button |
 | `/templates/[slug]/preview` | Prerendered + cached | Full-screen demo with sample data |
 | `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/verify-email` | Client | All keep the `?next=` redirect |
-| `/dashboard` | Dynamic, noindex | My invitations + orders |
+| `/confirm-email` | Client | Opened from the "confirm your new email" link |
+| `/dashboard` | Dynamic, noindex | My invitations; the dashboard tabs (Invitations · Orders & receipts · Profile · Security) |
 | `/dashboard/checkout/[slug]` | Dynamic, noindex | Order summary + Razorpay |
 | `/dashboard/invitations/[id]/edit` | Client, noindex | Editor playground |
-| `/dashboard/orders` | Dynamic, noindex | Order history (Phase 10: "Orders & receipts", with payment method and totals) |
-| `/dashboard/orders/[id]` | Dynamic, noindex | _Phase 10:_ printable receipt |
-| `/dashboard/account` | Dynamic, noindex | _Phase 10:_ profile (name, phone, email change) |
-| `/dashboard/account/security` | Dynamic, noindex | _Phase 10:_ password, signed-in devices, delete account |
+| `/dashboard/orders` | Dynamic, noindex | "Orders & receipts": every paid or refunded order with payment method and totals |
+| `/dashboard/orders/[id]` | Dynamic, noindex | Printable receipt ("Download PDF" = the print dialog) |
+| `/dashboard/account` | Dynamic, noindex | Profile (name, phone, email change) |
+| `/dashboard/account/security` | Dynamic, noindex | Password, signed-in devices, delete account |
 | `/admin/invitations[/id]`, `/admin/activity` | Dynamic, noindex | _Phase 10:_ every invitation link (enable/disable), the admin activity log |
 | `/admin`, `/admin/orders[/id]`, `/admin/users[/id]`, `/admin/templates[/id]` | Dynamic, noindex | Admin dashboard (404 for non-admins) |
 | `https://<slug>.<invite host>/` | Route handler (`app/invite-page/[slug]`, via `proxy.ts`), noindex default | The published invitation, streamed from the API |
@@ -574,58 +576,68 @@ Each step below ends with something that can be demoed, and is committed on its 
 >   - The API allows 10 sign-ins a minute per IP, so wait a minute between runs.
 > - **Fastest and most reliable run:** `pnpm build && pnpm start`, then `pnpm test:e2e` (31 s). On the dev server, each page compiles on its first visit, which can take over a minute on this drive.
 
-#### 10b — Customer account area
+#### 10b — Customer account area ✅ (2026-12-10)
 The dashboard gets its own tab bar (`DashboardNav`, built like `AdminNav`): **Invitations · Orders & receipts · Profile · Security**.
 
 **Backend** (new `UsersController` at `/users/me`; every route is 🔒 and only ever touches the caller's own account)
-- [ ] `PATCH /users/me` `{ name?, phone? }`. The phone number is optional (Indian mobile format), shown on receipts and used to pre-fill Razorpay checkout. Migration: `User.phone`
-- [ ] **Changing email:** `POST /users/me/email` `{ newEmail, password? }`:
+- [x] `PATCH /users/me` `{ name?, phone? }`. The phone number is optional (Indian mobile format), shown on receipts and used to pre-fill Razorpay checkout. Migration: `User.phone`
+- [x] **Changing email:** `POST /users/me/email` `{ newEmail, password? }`:
   - the password is required when the account has one;
   - sends a confirmation link to the **new** address (new token type `EMAIL_CHANGE`, which stores the new address);
   - the email changes only when the link is clicked, and the old address gets a notice;
   - 409 `EMAIL_TAKEN`; throttled.
-- [ ] **Changing the password:** `POST /users/me/password` `{ currentPassword?, newPassword }`:
+- [x] **Changing the password:** `POST /users/me/password` `{ currentPassword?, newPassword }`:
   - Google-only accounts can set a first password without a current one;
   - signs out every other device;
   - sends a "your password was changed" email;
   - throttled.
-- [ ] **Signed-in devices:**
+- [x] **Signed-in devices:**
   - `GET /users/me/sessions`: device (parsed from the user agent), approximate place (IP shown masked), last used, and which session is this one;
   - `DELETE /users/me/sessions/:id` signs out one device;
   - `POST /users/me/sessions/revoke-others` signs out all other devices.
-- [ ] **Self-service account deletion:** `DELETE /users/me` `{ password | confirmEmail }`:
+- [x] **Self-service account deletion:** `DELETE /users/me` `{ confirmEmail, password? }`:
   - move the deletion logic from `AdminAccountsService` into a shared `AccountsService`, used by both the admin and the customer;
   - same effect as the admin deletion: anonymise the account, delete invitations, photos and sessions, keep orders;
   - refused for admins.
-- [ ] **Receipts:**
+- [x] **Receipts:**
   - migration: `Order.receiptNumber`, sequential per financial year (e.g. `WC-2026-27-000123`), given out inside `OrdersService.fulfil`'s transaction, so numbers have no gaps;
   - also store `Order.paymentMethod` (e.g. "UPI", "Netbanking · HDFC", "Card · Visa •••• 1111"), taken from Razorpay's payment details when the order is paid;
   - back-fill both for existing paid orders;
   - `GET /orders/:id` returns everything a receipt needs: the business details come from the frontend's legal config, the customer's details from the order.
-- [ ] The "payment received" email links to the receipt
+- [x] The "payment received" email links to the receipt
 
 **Frontend**
-- [ ] `/dashboard/account` (**Profile**):
+- [x] `/dashboard/account` (**Profile**):
   - name, phone, and email (with the "confirm your new address" flow);
   - the email-verification banner moves here, plus a small reminder on the dashboard.
-- [ ] `/dashboard/account/security`:
+- [x] `/dashboard/account/security`:
   - change or set a password;
   - signed-in devices, with "Sign out" per device and "Sign out everywhere else";
   - **Delete my account**, behind a typed confirmation that lists what will be deleted.
-- [ ] `/dashboard/orders` (**Orders & receipts**):
+- [x] `/dashboard/orders` (**Orders & receipts**):
   - every paid and refunded order with date, design, amount, payment method, status (Paid / Refunded on <date>), a link to the invitation and "View receipt";
   - totals paid and refunded;
   - abandoned checkouts are hidden.
-- [ ] `/dashboard/orders/[id]`: a printable **receipt page**:
+- [x] `/dashboard/orders/[id]`: a printable **receipt page**:
   - business details from `@/config/legal`, customer, design, amount, payment ID, receipt number, refund line if refunded;
   - "Download PDF" opens the browser's print dialog (print stylesheet, no PDF library);
   - it says **"Receipt", not "Tax invoice"**, until the business has a GSTIN in `@/config/legal` (see the decisions below).
-- [ ] Add `/dashboard/account*` and `/dashboard/orders/*` to `proxy.ts`'s protected paths (already covered by `/dashboard`; check)
-- [ ] **Privacy Policy:** add the phone number to the data we collect, and the devices list (user agent and IP were already stored)
-- [ ] **Tests:**
+- [x] Add `/dashboard/account*` and `/dashboard/orders/*` to `proxy.ts`'s protected paths (already covered by `/dashboard`; check)
+- [x] **Privacy Policy:** add the phone number to the data we collect, and the devices list (user agent and IP were already stored)
+- [x] **Tests:**
   - e2e for every `/users/me` route: owner-only, throttling, email change via the token, password change signs out other sessions, self-deletion;
   - receipt numbers are sequential and unique when two payments arrive at once;
   - Playwright: edit the profile, change the password, open a receipt.
+
+> **Notes (10b):**
+> - **Where the code went:** the `/users/me` routes are `AccountController` + `AccountService` in the auth module (they share the password, token and session code), not a new `UsersController`. The shared deletion logic is `AccountDeletionService` in the users module; `AdminAccountsService` now calls it.
+> - **Confirming a new email:** `POST /users/me/email/confirm` `{ token }` is public (the token identifies the account), so the link works on any device. Page: `/confirm-email`. If someone else took the address in the meantime it answers 409 `EMAIL_TAKEN`.
+> - **Receipt numbers:** `ReceiptCounter` (one row per financial year) is incremented inside `fulfil`'s transaction. The migration numbered the two paid orders already in the development database. The backend e2e tests use the development database, so each run uses up real development numbers; locally the sequence has gaps, production won't.
+> - **Payment method:** fetched from Razorpay (`GET /payments/:id?expand[]=card`) after the payment, best effort: if Razorpay doesn't answer, the receipt says "Razorpay".
+> - **Dashboard tabs:** the tab pages moved into the route group `app/(site)/dashboard/(tabs)/` (URLs unchanged). `AdminNav` and `DashboardNav` share `TabNavLinks` (`components/layout/tab-nav.tsx`).
+> - **Dates** on receipts and order lists are shown in IST whatever the server's time zone (`formatDate` / `formatDateTime` in `@/lib/format`), so a receipt's date matches its financial year.
+> - **Privacy Policy:** besides the phone number and the devices list, it no longer says we "never receive" card details. Receipts store the card network and last four digits (or the bank's name), so it now says we never *store* full card numbers, UPI IDs or bank account details.
+> - **Playwright** (13 tests): a fourth test account (`account`) is used by `e2e/account.spec.ts`, because it changes its password. The receipt test gets a paid order from `pnpm e2e-users paid-order <email>` (a fixture with a `WC-TEST-…` number that skips Razorpay and the real counter). Account deletion is only tested up to the confirmation dialog in the browser, and end to end in the backend.
 
 #### 10c — Admin: activity log and customer management
 **Activity log first,** so every new admin action is recorded from the start.
@@ -736,7 +748,7 @@ Phases 0–9 are built. **Next is Phase 10** (§9): bug fixes and navigation, th
 
 **Engineering**
 - [x] **Phase 10a** (2026-12-10): fix the "Signing out…" bug and the other stale pending states; header with the current section highlighted; account menu; Playwright set up with the first regression tests
-- [ ] **Phase 10b:** customer account area: profile, email and password change, signed-in devices, self-service deletion, orders and printable receipts
+- [x] **Phase 10b** (2026-12-10): customer account area: profile, email and password change, signed-in devices, self-service deletion, orders and printable receipts
 - [ ] **Phase 10c:** admin activity log, then customer management: active/suspended/unverified/deleted filters, suspend and reactivate, sign out everywhere, password-reset email, role changes, CSV export
 - [ ] **Phase 10d:** admin invitation links: every link with live/draft/disabled filters, disable and enable (guest page answers 410), owner notified
 - [ ] Fix the dev-only instant-navigation/prerender warnings on `/`, `/templates/[slug]`, `/templates/category/[category]` and `/templates/royal-marigold/preview` (HANDOFF.md §6)

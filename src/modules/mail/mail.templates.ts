@@ -93,6 +93,7 @@ export function orderConfirmationEmail(
     amountInPaise: number;
     paymentId: string;
     link: string;
+    receiptLink: string;
   },
 ) {
   const amount = formatInr(order.amountInPaise);
@@ -103,13 +104,52 @@ export function orderConfirmationEmail(
     html: layout(
       'Thank you! Your invitation is ready',
       `<p style="font-family:Arial,sans-serif;line-height:1.5">Hi ${safeName}, we've received your payment of <strong>${amount}</strong> for the <strong>${safeTemplate}</strong> design. Your invitation is ready for you to personalise.</p>
-<p style="font-family:Arial,sans-serif;font-size:13px;color:#7a6a6a">Payment reference: ${escapeHtml(order.paymentId)}</p>${button(order.link, 'Personalise your invitation')}`,
+<p style="font-family:Arial,sans-serif;font-size:13px;color:#7a6a6a">Payment reference: ${escapeHtml(order.paymentId)}. <a href="${escapeHtml(order.receiptLink)}" style="color:#7a2333">View your receipt</a></p>${button(order.link, 'Personalise your invitation')}`,
     ),
     text: `Hi ${name},
 
 We've received your payment of ${amount} for the ${order.templateName} design. Your invitation is ready to personalise:
 ${order.link}
 
-Payment reference: ${order.paymentId}`,
+Payment reference: ${order.paymentId}
+Your receipt: ${order.receiptLink}`,
+  };
+}
+
+export function emailChangeEmail(name: string, newEmail: string, link: string) {
+  const safeName = escapeHtml(name);
+  return {
+    subject: `Confirm your new email for ${BRAND}`,
+    html: layout(
+      'Confirm your new email',
+      `<p style="font-family:Arial,sans-serif;line-height:1.5">Hi ${safeName}, please confirm that <strong>${escapeHtml(newEmail)}</strong> is your new email address for ${BRAND}. Until you do, your account keeps its current address. The link is valid for 24 hours.</p>${button(link, 'Confirm new email')}`,
+    ),
+    text: `Hi ${name},\n\nConfirm ${newEmail} as your new email address for ${BRAND} (valid for 24 hours):\n${link}\n\nIf you didn't ask for this, you can ignore this email.`,
+  };
+}
+
+export function emailChangedNoticeEmail(name: string, newEmail: string) {
+  const safeName = escapeHtml(name);
+  return {
+    subject: `Your ${BRAND} email address was changed`,
+    html: layout(
+      'Your email address was changed',
+      `<p style="font-family:Arial,sans-serif;line-height:1.5">Hi ${safeName}, the email address of your ${BRAND} account is now <strong>${escapeHtml(newEmail)}</strong>. From now on, sign in with that address.</p>
+<p style="font-family:Arial,sans-serif;line-height:1.5">If you didn't make this change, reply to this email straight away so we can secure your account.</p>`,
+    ),
+    text: `Hi ${name},\n\nThe email address of your ${BRAND} account is now ${newEmail}. From now on, sign in with that address.\n\nIf you didn't make this change, reply to this email straight away so we can secure your account.`,
+  };
+}
+
+export function passwordChangedEmail(name: string) {
+  const safeName = escapeHtml(name);
+  return {
+    subject: `Your ${BRAND} password was changed`,
+    html: layout(
+      'Your password was changed',
+      `<p style="font-family:Arial,sans-serif;line-height:1.5">Hi ${safeName}, the password of your ${BRAND} account was just changed, and your other devices were signed out.</p>
+<p style="font-family:Arial,sans-serif;line-height:1.5">If you didn't do this, use "Forgot password" on the sign-in page to choose a new one, and reply to this email so we can help.</p>`,
+    ),
+    text: `Hi ${name},\n\nThe password of your ${BRAND} account was just changed, and your other devices were signed out.\n\nIf you didn't do this, use "Forgot password" on the sign-in page to choose a new one, and reply to this email so we can help.`,
   };
 }
