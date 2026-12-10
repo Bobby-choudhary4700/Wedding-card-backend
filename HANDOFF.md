@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-07. Update this file at the end of every working session._
+_Last updated: 2026-12-10. Update this file at the end of every working session._
 
 > Copied in both repos (`Wedding-Card` and `Wedding-card-backend`), like PLAN.md. Change both copies together.
 
@@ -22,6 +22,14 @@ What works end to end locally:
 - **Hardening:** error and 404 pages, structured logs, scheduled cleanup, and a Render/Vercel deployment setup.
 
 What's blocked on the owner (not on code) is in §5.
+
+**Next: Phase 10 (planned 2026-12-10, not started).** The owner tested the site and found:
+- a sign-out bug: the next user's dashboard showed "Signing out…";
+- no profile or billing area for customers;
+- no highlight on the current header link;
+- no way for the admin to manage customers (active/suspended) or invitation links (list, enable/disable).
+
+PLAN.md §9 "Phase 10" has the full plan in four steps, 10a → 10d, with the cause of the bug. Start with 10a.
 
 ## 2. Git state (both repos)
 
@@ -96,6 +104,11 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
 
 | Issue | Status / notes |
 |---|---|
+| **"Signing out…" shown to the next user** (found 2026-12-10) | **Open, fix in Phase 10a.** `SignOutButton` never resets `pending`. Next 16 with Cache Components keeps visited pages alive (React `<Activity>`), so the old dashboard came back with the stale state when the next user signed in. Fix: a full page load whenever the signed-in user changes, and reset pending flags in `finally` (seven other components; list in PLAN.md Phase 10a). |
+| Header has no current-section highlight; no account menu | Open, Phase 10a |
+| No profile, security or receipts pages for customers | Open, Phase 10b |
+| Admin can't suspend customers or disable invitation links; no activity log | Open, Phase 10c–10d. Admin changes are only in the server logs today. |
+| A deleted customer's access token keeps working for up to 15 minutes | Open, closed by 10c's session check in `JwtAuthGuard`. `/auth/me` already treats them as signed out. |
 | Starter designs as HTML | Ported from the React components by hand. Compare them with the old screenshots on a real phone; small spacing differences are likely. (The old dev-only "1 Issue" badge came from the React designs, which are gone.) |
 | Editing a design's page | Plain textarea, no syntax highlighting. Fine for pasting files; a code editor could come later. |
 | Invitation subdomain + `/api` | `<slug>.<site>/api/*` still reaches the API rewrite (the proxy matcher skips `/api`). Harmless: cookies are host-only on the main site, and writes from there fail the Origin check. |
@@ -105,7 +118,7 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
 | Back/forward cache | Off on all pages, because the header's account button reads cookies. Low priority. |
 | Catalog edits made straight through the API | Don't refresh the site's cache until it expires (minutes). Edit in `/admin` instead (it calls the `refreshCatalog()` Server Action). |
 | Frontend tests | **None yet.** PLAN.md §10 planned component tests for the form generator and a Playwright test of browse → buy → edit → publish. Browser checks so far were ad-hoc scripts using `scripts/lib/headless-chrome.mjs`. |
-| Not built (by choice) | RSVP form and list, partial refunds, role changes in the UI, self-service account deletion, a block-based design builder, version history for design pages. |
+| Not built (by choice) | RSVP form and list, partial refunds, a block-based design builder, version history for design pages, guest page-view counts. (Role changes and self-service deletion are now planned in Phase 10.) |
 
 ## 7. Gotchas (this machine and toolchain)
 
@@ -123,7 +136,21 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
 
 ## 8. Suggested next steps
 
-1. **After the owner says yes:** merge `phase-9-html-templates` into `main` in both repos, and push `main`.
-2. **Add frontend tests:** a Playwright smoke test of the main path, with the Razorpay popup stubbed. The ad-hoc scripts from the Phase 5, 6 and 8 browser runs are a starting point.
-3. **Help the owner through deployment** (§5) and check the client IP.
-4. **Optional features**, if the owner wants them: an RSVP form and list for invitations (PLAN.md §5 "Later"), more designs (admins add them in `/admin/templates/new`; see the backend's `templates/README.md`), and partial refunds.
+1. **Build Phase 10, one step at a time, in order** (PLAN.md §9). Each step gets its own branch from the previous one (`phase-10a-nav-fixes`, `phase-10b-account`, `phase-10c-admin-users`, `phase-10d-admin-links`), passes both repos' checks, and is shown to the owner before the next starts.
+   - **10a — bug fixes and navigation:**
+     - full page load whenever the signed-in user changes;
+     - reset every pending flag;
+     - header highlight and account menu;
+     - Playwright with the sign-out regression test;
+     - then update CLAUDE.md "Auth in code".
+   - **10b — customer account area:** profile, email/password change, signed-in devices, self-service deletion, orders and printable receipts (receipt numbers, payment method). Update the Privacy Policy for the phone number.
+   - **10c — admin:**
+     - activity log first;
+     - then suspend/reactivate (with a session check in the auth guard), sign out everywhere, password-reset email, role changes;
+     - customer filters (active / suspended / unverified / deleted / admins), last seen, CSV export.
+   - **10d — admin links:** every invitation link with live/draft/disabled filters; disable (guest page answers 410) and enable; email the owner.
+   - The "Decisions taken" list at the end of Phase 10 can be changed by the owner before each step is built. Re-read it first.
+2. **After the owner says yes:** merge into `main` in both repos, and push `main`.
+3. **Extend the frontend tests** (set up in 10a): a Playwright smoke test of browse → buy → edit → publish, with the Razorpay popup stubbed.
+4. **Help the owner through deployment** (§5) and check the client IP.
+5. **Optional features**, if the owner wants them: an RSVP form and list for invitations (PLAN.md §5 "Later"), more designs (admins add them in `/admin/templates/new`; see the backend's `templates/README.md`), partial refunds.

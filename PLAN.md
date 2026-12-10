@@ -179,6 +179,13 @@ Field types for v1: `text`, `textarea`, `date`, `time`, `url`, `color`, `select`
 | `Media` | An uploaded photo | Belongs to an invitation (cascade delete), unique storage `key`, `confirmedAt` set once the file arrives |
 | `WebhookEvent` | Razorpay deliveries already processed | Keyed by `X-Razorpay-Event-Id` |
 
+_Phase 10 (planned) adds:_
+- `User.phone`, `suspendedAt`, `suspendedReason`, `suspendedById` and `lastSeenAt`;
+- an `EMAIL_CHANGE` token type;
+- `Order.receiptNumber` and `paymentMethod`;
+- `Invitation.disabledAt`, `disabledReason`, `disabledNote` and `disabledById`;
+- a new `AdminAction` table (the admin activity log).
+
 _Later: an `Rsvp` table (invitationId, guestName, phone, attending, guestCount, message)._
 
 ---
@@ -236,6 +243,24 @@ All routes are prefixed `/v1`. 🔓 = public, 🔒 = logged in, 👑 = admin.
 | POST | `/admin/orders/:id/refund` | Full refund (see §4.3). 409 `ORDER_NOT_REFUNDABLE` unless paid; repeat calls return the refunded order |
 | GET | `/admin/users?q=&page=`, `/admin/users/:id` | Customers with counts; detail with orders and invitations |
 | DELETE | `/admin/users/:id` | Deletes invitations, photos, sessions and links, anonymises the user, keeps orders. 409 `CANNOT_DELETE_ADMIN`, 400 `CANNOT_DELETE_SELF` |
+| | _Phase 10 (planned)_ | |
+| GET | `/admin/users?status=&sort=&q=&page=`, `/admin/users/export.csv` | `status`: `all`, `active`, `suspended`, `unverified`, `deleted`, `admins`; `sort`: `joined`, `lastSeen`, `spent` |
+| POST | `/admin/users/:id/suspend`, `/reactivate`, `/sign-out-everywhere`, `/password-reset`, `/resend-verification` | Suspend takes `{ reason, takeLinksOffline }`; 409 `CANNOT_SUSPEND_ADMIN` |
+| PATCH | `/admin/users/:id/role` | `{ role }`; 400 `CANNOT_CHANGE_OWN_ROLE`, 409 `LAST_ADMIN` |
+| GET | `/admin/invitations?status=&q=&template=&page=`, `/admin/invitations/:id` | `status`: `all`, `live`, `draft`, `disabled` |
+| POST | `/admin/invitations/:id/disable`, `/enable` | Disable takes `{ note }`, shown to the owner; the public page then answers 410 |
+| GET | `/admin/activity?admin=&targetType=&targetId=&page=` | The admin activity log |
+
+**Account** (🔒, the caller's own account only; Phase 10, planned)
+| Method | Path | |
+|---|---|---|
+| PATCH | `/users/me` | `{ name?, phone? }` |
+| POST | `/users/me/email` | `{ newEmail, password? }` → confirmation link to the new address; 409 `EMAIL_TAKEN` |
+| POST | `/users/me/password` | `{ currentPassword?, newPassword }`; signs out other devices |
+| GET | `/users/me/sessions` | Signed-in devices |
+| DELETE | `/users/me/sessions/:id` | Sign out one device |
+| POST | `/users/me/sessions/revoke-others` | Sign out every other device |
+| DELETE | `/users/me` | `{ password \| confirmEmail }`; self-service deletion, refused for admins |
 
 **Invitations**
 | Method | Path | |
@@ -278,8 +303,11 @@ Every state-changing request whose `Origin` header isn't `FRONTEND_URL` gets 403
 | `/dashboard` | Dynamic, noindex | My invitations + orders |
 | `/dashboard/checkout/[slug]` | Dynamic, noindex | Order summary + Razorpay |
 | `/dashboard/invitations/[id]/edit` | Client, noindex | Editor playground |
-| `/dashboard/orders` | Dynamic, noindex | Order history |
-| `/dashboard/account` | Dynamic, noindex | Profile, password |
+| `/dashboard/orders` | Dynamic, noindex | Order history (Phase 10: "Orders & receipts", with payment method and totals) |
+| `/dashboard/orders/[id]` | Dynamic, noindex | _Phase 10:_ printable receipt |
+| `/dashboard/account` | Dynamic, noindex | _Phase 10:_ profile (name, phone, email change) |
+| `/dashboard/account/security` | Dynamic, noindex | _Phase 10:_ password, signed-in devices, delete account |
+| `/admin/invitations[/id]`, `/admin/activity` | Dynamic, noindex | _Phase 10:_ every invitation link (enable/disable), the admin activity log |
 | `/admin`, `/admin/orders[/id]`, `/admin/users[/id]`, `/admin/templates[/id]` | Dynamic, noindex | Admin dashboard (404 for non-admins) |
 | `https://<slug>.<invite host>/` | Route handler (`app/invite-page/[slug]`, via `proxy.ts`), noindex default | The published invitation, streamed from the API |
 | `/i/[slug]` | Redirect | Old links redirect to the subdomain |
@@ -509,6 +537,165 @@ Each phase ends with something working that can be demoed. Tick tasks off as the
 
 **Deploying:** the invite host needs a wildcard DNS record and a wildcard domain on Vercel (`*.xyz.com`, which needs Vercel's nameservers). Locally, `http://<slug>.localhost:3000` works without any setup in Chrome, Edge and Firefox.
 
+### Phase 10 — Account area, navigation and user management (planned 2026-12-10)
+
+**Why:** the owner tested the site on 2026-12-10 and found:
+1. **A bug:** after one user signed out and another signed in, the new user's dashboard showed the sign-out button stuck on "Signing out…".
+2. **No account area:** customers can't edit their profile or password, and can't see receipts or billing history. `/dashboard/account` has been in §7 since the start but was never built.
+3. **The header doesn't show where you are:** "Templates" isn't highlighted on the catalog pages.
+4. **The admin can't manage people or links:** there's no active/suspended status for customers, no list of every invitation link, and no way to disable a link or a user.
+
+**Cause of the "Signing out…" bug:** `SignOutButton` sets `pending = true` and never resets it. It relied on the page unmounting. With Cache Components, Next 16 doesn't unmount pages you navigate away from: it hides them with React `<Activity>` and keeps their `useState` (Next docs: `02-guides/migrating-to-cache-components.md`, "Component state now persists across navigations"). So the old `/dashboard` came back, still pending, for the next user. Other client components carry the same risk, and so does any client state from the previous user. **Rule from now on:** changing *who* is signed in (sign in, sign up, Google callback, sign out, account deletion, suspension) does a full page load (`window.location.replace(...)`), so nothing of the previous user survives in memory. Plain navigation keeps using the router. When 10a is done, update the "Auth in code" section of CLAUDE.md (it still says `router.replace` + `router.refresh`).
+
+Each step below ends with something that can be demoed, and is committed on its own branch (`phase-10a-…`, …) as before. The order matters: bugs first; the audit log before the admin actions that write to it.
+
+#### 10a — Bug fixes and navigation (small; do first)
+- [ ] Sign-out: after `POST /auth/logout`, `window.location.replace("/")` (a full load) instead of `router.replace` + `router.refresh`. Do the same after a successful sign-in, sign-up and Google callback (to the safe `next` path)
+- [ ] Every button with a pending flag resets it in `finally` (or once the action is done, if the component stays mounted): `delete-account-button`, `delete-template-button`, `refund-button`, `replace-html-panel`, `template-workbench`, `new-template-form`, `publish-dialog`. Add a short rule to CLAUDE.md: never rely on unmounting to reset state
+- [ ] **Header navigation with the current section highlighted:**
+  - a client `MainNav` built like `AdminNav` (`usePathname`, `aria-current="page"`, inside `<Suspense>` with a fallback that has no highlight, so the header stays in the static shell);
+  - Templates is active on `/templates/**`, Dashboard on `/dashboard/**`, Admin on `/admin/**`.
+- [ ] **Account menu** in the header for signed-in users:
+  - an initials button opens a dropdown (shadcn `dropdown-menu`, i.e. Base UI Menu) with the user's name and email, My invitations, Orders & receipts, Profile & security, Admin (admins only), and Sign out;
+  - Sign out leaves the dashboard page and lives here;
+  - visitors keep the plain "Sign in" button.
+- [ ] Mobile header: everything fits at 360 px wide (the menu takes the account links; Templates stays visible)
+- [ ] **Frontend tests start here:**
+  - set up Playwright, running against the local site and API;
+  - first tests: sign in as A, sign out, sign in as B; the dashboard shows B and no "Signing out…";
+  - the header highlights the right link on `/templates`, `/dashboard` and `/admin`.
+
+#### 10b — Customer account area
+The dashboard gets its own tab bar (`DashboardNav`, built like `AdminNav`): **Invitations · Orders & receipts · Profile · Security**.
+
+**Backend** (new `UsersController` at `/users/me`; every route is 🔒 and only ever touches the caller's own account)
+- [ ] `PATCH /users/me` `{ name?, phone? }`. The phone number is optional (Indian mobile format), shown on receipts and used to pre-fill Razorpay checkout. Migration: `User.phone`
+- [ ] **Changing email:** `POST /users/me/email` `{ newEmail, password? }`:
+  - the password is required when the account has one;
+  - sends a confirmation link to the **new** address (new token type `EMAIL_CHANGE`, which stores the new address);
+  - the email changes only when the link is clicked, and the old address gets a notice;
+  - 409 `EMAIL_TAKEN`; throttled.
+- [ ] **Changing the password:** `POST /users/me/password` `{ currentPassword?, newPassword }`:
+  - Google-only accounts can set a first password without a current one;
+  - signs out every other device;
+  - sends a "your password was changed" email;
+  - throttled.
+- [ ] **Signed-in devices:**
+  - `GET /users/me/sessions`: device (parsed from the user agent), approximate place (IP shown masked), last used, and which session is this one;
+  - `DELETE /users/me/sessions/:id` signs out one device;
+  - `POST /users/me/sessions/revoke-others` signs out all other devices.
+- [ ] **Self-service account deletion:** `DELETE /users/me` `{ password | confirmEmail }`:
+  - move the deletion logic from `AdminAccountsService` into a shared `AccountsService`, used by both the admin and the customer;
+  - same effect as the admin deletion: anonymise the account, delete invitations, photos and sessions, keep orders;
+  - refused for admins.
+- [ ] **Receipts:**
+  - migration: `Order.receiptNumber`, sequential per financial year (e.g. `WC-2026-27-000123`), given out inside `OrdersService.fulfil`'s transaction, so numbers have no gaps;
+  - also store `Order.paymentMethod` (e.g. "UPI", "Netbanking · HDFC", "Card · Visa •••• 1111"), taken from Razorpay's payment details when the order is paid;
+  - back-fill both for existing paid orders;
+  - `GET /orders/:id` returns everything a receipt needs: the business details come from the frontend's legal config, the customer's details from the order.
+- [ ] The "payment received" email links to the receipt
+
+**Frontend**
+- [ ] `/dashboard/account` (**Profile**):
+  - name, phone, and email (with the "confirm your new address" flow);
+  - the email-verification banner moves here, plus a small reminder on the dashboard.
+- [ ] `/dashboard/account/security`:
+  - change or set a password;
+  - signed-in devices, with "Sign out" per device and "Sign out everywhere else";
+  - **Delete my account**, behind a typed confirmation that lists what will be deleted.
+- [ ] `/dashboard/orders` (**Orders & receipts**):
+  - every paid and refunded order with date, design, amount, payment method, status (Paid / Refunded on <date>), a link to the invitation and "View receipt";
+  - totals paid and refunded;
+  - abandoned checkouts are hidden.
+- [ ] `/dashboard/orders/[id]`: a printable **receipt page**:
+  - business details from `@/config/legal`, customer, design, amount, payment ID, receipt number, refund line if refunded;
+  - "Download PDF" opens the browser's print dialog (print stylesheet, no PDF library);
+  - it says **"Receipt", not "Tax invoice"**, until the business has a GSTIN in `@/config/legal` (see the decisions below).
+- [ ] Add `/dashboard/account*` and `/dashboard/orders/*` to `proxy.ts`'s protected paths (already covered by `/dashboard`; check)
+- [ ] **Privacy Policy:** add the phone number to the data we collect, and the devices list (user agent and IP were already stored)
+- [ ] **Tests:**
+  - e2e for every `/users/me` route: owner-only, throttling, email change via the token, password change signs out other sessions, self-deletion;
+  - receipt numbers are sequential and unique when two payments arrive at once;
+  - Playwright: edit the profile, change the password, open a receipt.
+
+#### 10c — Admin: activity log and customer management
+**Activity log first,** so every new admin action is recorded from the start.
+- [ ] **The log itself:**
+  - migration: `AdminAction` (`adminId`, `action`, `targetType`, `targetId`, `details` JSON, `createdAt`; indexes on target and time);
+  - an `AdminAuditService.record(...)`, called in the same transaction as each change;
+  - recorded actions: refunds, account deletion, design create, replace, edit and delete, and asset upload/delete;
+  - and every action added in 10c and 10d.
+- [ ] `GET /admin/activity?admin=&targetType=&targetId=&page=` and an **Activity** tab in the admin
+
+**Account status**
+- [ ] Migration: `User.suspendedAt`, `suspendedReason`, `suspendedById`, and `User.lastSeenAt` (set at sign-in and on token refresh, at most once an hour)
+- [ ] **A suspended user can't sign in:**
+  - login, refresh and the Google callback answer 403 `ACCOUNT_SUSPENDED`, with a message to contact support;
+  - suspending deletes all their sessions;
+  - `/auth/me` treats them as signed out.
+- [ ] **No 15-minute window after suspension or deletion:**
+  - `JwtAuthGuard` checks that the token's session still exists and the user isn't suspended or deleted;
+  - it's one indexed lookup, cached for 30 s per API instance;
+  - this also closes the same gap that account deletion has today (§9 Phase 8 notes).
+- [ ] **Admin endpoints:**
+  - `POST /admin/users/:id/suspend` `{ reason, takeLinksOffline }`: if `takeLinksOffline` is set, their live links are disabled with reason `ACCOUNT_SUSPENDED` (10d);
+  - `POST /admin/users/:id/reactivate`: also re-enables only the links that the suspension disabled;
+  - `POST /admin/users/:id/sign-out-everywhere`;
+  - `POST /admin/users/:id/password-reset`: emails the customer a reset link; the admin never sees or sets a password;
+  - `POST /admin/users/:id/resend-verification`;
+  - `PATCH /admin/users/:id/role` `{ role }`. 400 `CANNOT_CHANGE_OWN_ROLE`, 409 `LAST_ADMIN` (there must always be one admin);
+  - suspend and role changes refuse your own account and other admins (409 `CANNOT_SUSPEND_ADMIN`): demote first.
+- [ ] **Customer list** (`GET /admin/users`): add `status` = `all` | `active` | `suspended` | `unverified` | `deleted` | `admins`, and `sort` = `joined` | `lastSeen` | `spent`. Each row gets status, last seen, amount spent, and invitations (live / total)
+- [ ] `GET /admin/users/export.csv` (same filters, streamed; email, name, phone, status, joined, last seen, orders, spent)
+- [ ] **Frontend `/admin/users`:**
+  - filter tabs: All · Active · Suspended · Unverified · Deleted · Admins, with counts;
+  - sort, search (exists), status badges, last seen, spent, live links, and an "Export CSV" button.
+- [ ] **Frontend `/admin/users/[id]`:**
+  - profile and status, signed-in devices, orders, and their invitation links with live/disabled state (enable/disable from 10d);
+  - the customer's activity-log entries;
+  - an **actions** panel: Suspend / Reactivate (dialog with a required reason and a "take their links offline too" checkbox), Sign out everywhere, Send password-reset email, Resend verification, Make admin / Remove admin, Delete (exists).
+  - Every destructive action has a confirmation dialog that states the consequences.
+- [ ] **Emails to the customer:** account suspended (with the reason and a support contact) and reactivated
+- [ ] Overview tiles: active customers (seen in the last 30 days), new this month, suspended
+- [ ] **Terms:** say we may suspend accounts and take invitations offline for misuse (Terms already mentions acceptable use; check the wording)
+- [ ] **Tests (e2e):**
+  - role gating;
+  - a suspended user can't sign in or refresh, and their existing access token stops working within the cache window;
+  - reactivation restores only the links the suspension took down;
+  - the last-admin and own-account guards;
+  - the CSV needs admin and escapes formula characters (`=`, `+`, `-`, `@`);
+  - every action writes one `AdminAction`.
+
+#### 10d — Admin: invitation links
+- [ ] Migration: `Invitation.disabledAt`, `disabledReason` (`ADMIN` | `ACCOUNT_SUSPENDED`), `disabledNote` (shown to the owner), `disabledById`
+- [ ] **A disabled link:**
+  - the public page answers **410** with a guest-facing "This invitation isn't available" page (`noindex`), not the 404 page;
+  - the share picture (`/invite-og/<slug>`) is a 404;
+  - the owner can still edit their content, but can't publish or change the link until it's re-enabled (409 `INVITATION_DISABLED`);
+  - the dashboard card and the editor show a "Disabled by the site team" banner with the note.
+- [ ] `GET /admin/invitations?status=&q=&template=&page=`:
+  - `status` = `all` | `live` (published and not disabled) | `draft` | `disabled`;
+  - `q` matches link, title and owner email/name.
+- [ ] `GET /admin/invitations/:id`
+- [ ] `POST /admin/invitations/:id/disable` `{ note }` and `POST /admin/invitations/:id/enable`. Both write an `AdminAction` and email the owner
+- [ ] **Frontend `/admin/invitations`** (new **Links** tab):
+  - filters All · Live · Draft · Disabled, with counts;
+  - search, filter by design;
+  - columns: link (opens the subdomain in a new tab), title, design, owner (links to the customer), status, published, last edited;
+  - row actions: Open, Copy link, Disable (dialog with a required note), Enable.
+- [ ] **Frontend `/admin/invitations/[id]`:** details, a preview of the live page (sandboxed, as everywhere), the order it came from, and its log entries
+- [ ] Overview tiles: live links, drafts, disabled
+- [ ] **Tests:**
+  - e2e: a disabled page answers 410, publish and slug changes are refused while disabled, re-enabling restores the page, filters and search, role gating;
+  - Playwright: disable a link from the admin and see the guest page.
+
+#### Decisions taken for Phase 10 (the owner can change them before the step is built)
+- **Suspending someone doesn't take their invitation offline by default.** Their guests are probably not the problem. The suspend dialog has a "take their links offline too" checkbox, and links can also be disabled one by one.
+- **Receipts, not GST tax invoices,** until the business registers for GST. A tax invoice needs a GSTIN, HSN/SAC code and tax breakdown. When there is one, add it to `@/config/legal` and the receipt becomes a tax invoice.
+- **Self-service deletion is immediate.** The Privacy Policy promises "within 30 days of a request", so this is stricter than promised.
+- **Phone number is optional** and only used on receipts and to pre-fill checkout.
+- **No guest analytics (page views) in this phase.** Counting views would change the Privacy Policy and the "no tracking" promise of the sandbox. It's a separate decision for later.
+
 ---
 
 ## 10. Testing strategy
@@ -528,7 +715,7 @@ Each phase ends with something working that can be demoed. Tick tasks off as the
 
 ## 12. What's next
 
-The build plan is complete. The remaining work, in order (details in HANDOFF.md §5–§8):
+Phases 0–9 are built. **Next is Phase 10** (§9): bug fixes and navigation, then the customer account area, then admin customer management and invitation links. The remaining work, in order (details in HANDOFF.md §5–§8):
 
 **Owner's steps**
 - [ ] Approve merging the phase branches into `main` (the Phase 9 branch is pushed; Render deploys from `main`)
@@ -539,6 +726,10 @@ The build plan is complete. The remaining work, in order (details in HANDOFF.md 
 - [ ] Look at the four starter designs on a real phone (Saffron Ghat and Starlit Mandir: also listen to the music)
 
 **Engineering**
+- [ ] **Phase 10a:** fix the "Signing out…" bug and the other stale pending states; header with the current section highlighted; account menu; Playwright set up with the first regression tests
+- [ ] **Phase 10b:** customer account area: profile, email and password change, signed-in devices, self-service deletion, orders and printable receipts
+- [ ] **Phase 10c:** admin activity log, then customer management: active/suspended/unverified/deleted filters, suspend and reactivate, sign out everywhere, password-reset email, role changes, CSV export
+- [ ] **Phase 10d:** admin invitation links: every link with live/draft/disabled filters, disable and enable (guest page answers 410), owner notified
 - [ ] Fix the dev-only instant-navigation validation error on `/templates/royal-marigold/preview` (HANDOFF.md §6)
-- [ ] Frontend tests: Playwright smoke test of the main path; component tests for the form generator
-- [ ] Optional, if wanted: RSVP form and list, more designs, partial refunds, role changes in the admin, self-service account deletion
+- [ ] Frontend tests: Playwright smoke test of the main path (browse → buy → edit → publish); component tests for the form generator
+- [ ] Optional, if wanted: RSVP form and list, more designs, partial refunds, guest page-view counts (needs a Privacy Policy change)
