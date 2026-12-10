@@ -1,5 +1,7 @@
 import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { AdminAuditService } from '../audit/admin-audit.service.js';
 import { MediaService } from '../media/media.service.js';
 
 /**
@@ -18,6 +20,7 @@ export class AccountDeletionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly media: MediaService,
+    private readonly audit: AdminAuditService,
   ) {}
 
   /** Returns false if the account doesn't exist; deleting twice is a no-op. */
@@ -45,6 +48,24 @@ export class AccountDeletionService {
       await tx.invitation.deleteMany({ where: { userId } });
       await tx.session.deleteMany({ where: { userId } });
       await tx.verificationToken.deleteMany({ where: { userId } });
+      // The activity log keeps who did what and when, against an id that no
+      // longer names anyone; suspension reasons are free text about the
+      // person, so they go too (Privacy Policy §5).
+      await tx.adminAction.updateMany({
+        where: { targetType: 'USER', targetId: userId, action: 'user.suspend' },
+        data: { details: Prisma.DbNull },
+      });
+      if (by !== 'self') {
+        await this.audit.record(
+          {
+            adminId: by.adminId,
+            action: 'user.delete',
+            targetType: 'USER',
+            targetId: userId,
+          },
+          tx,
+        );
+      }
       await tx.user.update({
         where: { id: userId },
         data: {
@@ -55,6 +76,9 @@ export class AccountDeletionService {
           passwordHash: null,
           googleId: null,
           emailVerified: null,
+          suspendedAt: null,
+          suspendedReason: null,
+          suspendedById: null,
           deletedAt: new Date(),
         },
       });

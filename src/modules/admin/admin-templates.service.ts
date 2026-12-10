@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { AdminAuditService } from '../audit/admin-audit.service.js';
 import { MediaService } from '../media/media.service.js';
 import {
   TemplateAssetsService,
@@ -80,6 +81,7 @@ export class AdminTemplatesService {
     private readonly media: MediaService,
     private readonly pages: TemplatePagesService,
     private readonly assets: TemplateAssetsService,
+    private readonly audit: AdminAuditService,
   ) {}
 
   async check(html: string, templateId?: string): Promise<TemplateCheckResult> {
@@ -158,21 +160,34 @@ export class AdminTemplatesService {
     const compiled = await this.compileOrThrow(input.html);
     const m = compiled.manifest;
     try {
-      const template = await this.prisma.template.create({
-        data: {
-          slug: input.slug,
-          name: input.name,
-          description: input.description,
-          category: input.category,
-          tags: [...new Set(input.tags)],
-          priceInPaise: input.priceInPaise,
-          isActive: false,
-          sortOrder: m.sortOrder ?? 0,
-          seoTitle: m.seoTitle ?? null,
-          seoDescription: m.seoDescription ?? null,
-          ...fromSource(input.html, m),
-        },
-        select: { id: true, slug: true },
+      const template = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.template.create({
+          data: {
+            slug: input.slug,
+            name: input.name,
+            description: input.description,
+            category: input.category,
+            tags: [...new Set(input.tags)],
+            priceInPaise: input.priceInPaise,
+            isActive: false,
+            sortOrder: m.sortOrder ?? 0,
+            seoTitle: m.seoTitle ?? null,
+            seoDescription: m.seoDescription ?? null,
+            ...fromSource(input.html, m),
+          },
+          select: { id: true, slug: true },
+        });
+        await this.audit.record(
+          {
+            adminId,
+            action: 'template.create',
+            targetType: 'TEMPLATE',
+            targetId: created.id,
+            details: { slug: created.slug },
+          },
+          tx,
+        );
+        return created;
       });
       this.logger.log(`Design ${template.slug} created`, {
         templateId: template.id,
@@ -238,9 +253,21 @@ export class AdminTemplatesService {
       });
     }
 
-    await this.prisma.template.update({
-      where: { id },
-      data: fromSource(html, compiled.manifest),
+    await this.prisma.$transaction(async (tx) => {
+      await tx.template.update({
+        where: { id },
+        data: fromSource(html, compiled.manifest),
+      });
+      await this.audit.record(
+        {
+          adminId,
+          action: 'template.replace_html',
+          targetType: 'TEMPLATE',
+          targetId: id,
+          details: { slug: existing.slug, invitations: invitations.length },
+        },
+        tx,
+      );
     });
     this.logger.log(`Design ${existing.slug} HTML replaced`, {
       templateId: id,
@@ -267,7 +294,19 @@ export class AdminTemplatesService {
           'This design has orders, so it can only be hidden, not deleted',
       });
     }
-    await this.prisma.template.delete({ where: { id } });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.template.delete({ where: { id } });
+      await this.audit.record(
+        {
+          adminId,
+          action: 'template.delete',
+          targetType: 'TEMPLATE',
+          targetId: id,
+          details: { slug: t.slug },
+        },
+        tx,
+      );
+    });
     await this.media.deleteFiles(t.assets.map((a) => a.key));
     this.logger.log(`Design ${t.slug} deleted`, { templateId: id, adminId });
   }

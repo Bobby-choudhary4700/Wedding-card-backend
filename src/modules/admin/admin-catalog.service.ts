@@ -1,5 +1,6 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { AdminAuditService } from '../audit/admin-audit.service.js';
 import type { UpdateTemplateInput } from './admin.schemas.js';
 
 /**
@@ -14,7 +15,10 @@ import type { UpdateTemplateInput } from './admin.schemas.js';
 export class AdminCatalogService {
   private readonly logger = new Logger(AdminCatalogService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AdminAuditService,
+  ) {}
 
   async updateTemplate(
     id: string,
@@ -32,12 +36,24 @@ export class AdminCatalogService {
       });
     }
     const { tags, ...rest } = input;
-    await this.prisma.template.update({
-      where: { id },
-      data: {
-        ...rest,
-        ...(tags && { tags: [...new Set(tags)] }),
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.template.update({
+        where: { id },
+        data: {
+          ...rest,
+          ...(tags && { tags: [...new Set(tags)] }),
+        },
+      });
+      await this.audit.record(
+        {
+          adminId,
+          action: 'template.update',
+          targetType: 'TEMPLATE',
+          targetId: id,
+          details: { slug: existing.slug, fields: Object.keys(input) },
+        },
+        tx,
+      );
     });
     this.logger.log(`Design ${existing.slug} updated`, {
       templateId: id,

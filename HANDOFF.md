@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-10. Update this file at the end of every working session._
+_Last updated: 2026-12-11. Update this file at the end of every working session._
 
 > Copied in both repos (`Wedding-Card` and `Wedding-card-backend`), like PLAN.md. Change both copies together.
 
@@ -18,12 +18,12 @@ What works end to end locally:
 - **Buying:** Razorpay checkout (offline in the e2e tests). Tried for real in Razorpay **test mode** on 2026-12-07: success and failure both work; refunds are refused by Razorpay (§5).
 - **The editor:** live preview and photo uploads.
 - **Publishing:** to `https://<slug>.<site>/` (locally `http://<slug>.localhost:3000`).
-- **The admin dashboard:** revenue, orders and refunds, customers and account deletion, catalog editing, and (Phase 9) adding designs as HTML pages with their files.
+- **The admin dashboard:** revenue, orders and refunds, customers (filters, CSV export, suspend/reactivate, sign out everywhere, password-reset and confirmation emails, role changes, deletion), catalog editing, (Phase 9) adding designs as HTML pages with their files, and (10c) an activity log of every admin change.
 - **Hardening:** error and 404 pages, structured logs, scheduled cleanup, and a Render/Vercel deployment setup.
 
 What's blocked on the owner (not on code) is in §5.
 
-**Phase 10 (planned 2026-12-10; 10a and 10b done the same day).** The owner tested the site and found:
+**Phase 10 (planned 2026-12-10; 10a and 10b done the same day, 10c on 2026-12-11).** The owner tested the site and found:
 - a sign-out bug: the next user's dashboard showed "Signing out…";
 - no profile or billing area for customers;
 - no highlight on the current header link;
@@ -33,24 +33,31 @@ PLAN.md §9 "Phase 10" has the full plan in four steps, 10a → 10d, with the ca
 
 **10a is done:** the sign-out fix, the header highlight, the account menu and Playwright. It's on branch `phase-10a-nav-fixes` (pushed).
 
-**10b is done:** the customer account area. Committed on branch `phase-10b-account` in both repos, **not pushed yet**:
+**10b is done:** the customer account area. On branch `phase-10b-account` in both repos (pushed):
 - dashboard tabs: Invitations · Orders & receipts · Profile · Security;
 - profile (name, optional phone) and email change confirmed through a link (`/confirm-email`);
 - password change or first password, signed-in devices, and self-service account deletion;
 - orders with totals, and printable receipts with numbers per financial year (`WC-2026-27-000001`) and the payment method;
 - the Privacy Policy is updated.
 
-**Next is 10c**, the admin activity log and customer management.
+**10c is done:** the admin activity log and customer management. Committed on branch `phase-10c-admin-users` in both repos, **not pushed yet**:
+- an **Activity** tab: every admin change (refunds, deletions, design edits and uploads, and all the new account actions), filterable by kind, admin and target;
+- the customer list: filters All · Active · Suspended · Email not confirmed · Deleted · Admins with counts, sort (newest, last seen, most spent), spending and live links per customer, CSV export;
+- the customer page: suspension banner, signed-in devices, the customer's log entries, and an actions panel (suspend with a reason they're emailed, reactivate, sign out everywhere, password-reset email, resend confirmation, make/remove admin);
+- suspended accounts can't sign in (the login page explains why), and every request now checks the session and role in the database (cached 30 s), so suspension, deletion and role changes apply within 30 s;
+- Terms §9 and the Privacy Policy are updated.
+
+Taking a suspended customer's links offline moved to 10d (it needs 10d's migration). **Next is 10d**, admin invitation links.
 
 ## 2. Git state (both repos)
 
 | | Backend (`Wedding-card-backend`) | Frontend (`Wedding-Card`) |
 |---|---|---|
-| Current branch | `phase-10b-account` (from `phase-10a-nav-fixes`) | `phase-10b-account` (from `phase-10a-nav-fixes`) |
+| Current branch | `phase-10c-admin-users` (from `phase-10b-account`) | `phase-10c-admin-users` (from `phase-10b-account`) |
 | Phase 9 commit | `d8904b5` Phase 9: HTML designs managed by admins… | `822c428` Phase 9: admin design workbench… |
-| Latest commit (2026-12-10) | "Phase 10b: account API, receipts and self-service deletion" | "Phase 10b: profile, security, orders and receipts pages" |
+| Latest commit (2026-12-11) | "Phase 10c: admin activity log, suspension and customer management API" | "Phase 10c: admin customer management and activity log" |
 | `main` on GitHub | Only "Initial commit" | Only "Initial commit" |
-| Pushed? | `phase-9-html-templates` and `phase-10a-nav-fixes`; **`phase-10b-account` not yet** | `phase-9-html-templates` and `phase-10a-nav-fixes`; **`phase-10b-account` not yet** |
+| Pushed? | `phase-9-html-templates`, `phase-10a-nav-fixes`, `phase-10b-account`; **`phase-10c-admin-users` not yet** | `phase-9-html-templates`, `phase-10a-nav-fixes`, `phase-10b-account`; **`phase-10c-admin-users` not yet** |
 
 - **Branches:** there is one branch per phase (`phase-0-setup` … `phase-8-admin`, then `phase-9-html-templates`), and each starts from the previous one. Phase 10 continues this with one branch per step (`phase-10a-nav-fixes`, …). On GitHub: the Phase 9 branch (all earlier phases) and the newest Phase 10 branch.
 - **Pending decision:** merging into `main`. The owner asked to push the work (done, as the Phase 9 branch) but hasn't said to merge into `main`. The Render Blueprint deploys from `main`, so this must happen before deploying. Don't merge or push to `main` without an explicit yes.
@@ -76,8 +83,8 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
 **Testing a payment locally:** in the Razorpay test window, enter any valid-looking mobile number (Razorpay rejects ones like 9999999999), choose **Netbanking**, pick a bank, then press **Success** or **Failure** on the demo bank page. Headless runs need `--disable-popup-blocking`, because the demo bank opens in a popup.
 
 **Checks** (the Commands section in each repo's CLAUDE.md has the full list):
-- **Backend:** `pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e`. Last run (2026-12-10): **138 unit and 127 e2e tests pass.**
-- **Frontend:** `pnpm typecheck && pnpm lint && pnpm build`, then the browser tests `pnpm test:e2e` (Playwright, needs the backend and database). Last run (2026-12-10): all pass, **13 browser tests pass** (against `pnpm build && pnpm start`).
+- **Backend:** `pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e`. Last run (2026-12-11): **145 unit and 143 e2e tests pass.**
+- **Frontend:** `pnpm typecheck && pnpm lint && pnpm build`, then the browser tests `pnpm test:e2e` (Playwright, needs the backend and database). Last run (2026-12-11): all pass, **16 browser tests pass** (against `pnpm build && pnpm start`).
 
 ## 4. Decisions already made (don't reopen without the owner)
 
@@ -88,7 +95,7 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
   - and at any time for technical failures we can't fix, or for duplicate charges,
   - no change-of-mind refunds after publishing.
 - **Refunds:** full only. A refund deletes the invitation and its photos, and emails the customer. It's idempotent (Razorpay key `wc-refund-<orderId>`). Refunds made in the Razorpay dashboard are picked up by webhooks.
-- **Account deletion:** anonymises the user. Invitations, photos, sessions and links are deleted; orders are kept for tax records. Admins can't be deleted this way. Since 10b customers can delete their own account (Security tab: type the email, plus the password if the account has one); it's immediate. Both paths use `AccountDeletionService`.
+- **Account deletion:** anonymises the user. Invitations, photos, sessions and links are deleted; orders are kept for tax records. Admins can't be deleted this way. Deleting an account also clears any suspension and its reason in the activity log. Since 10b customers can delete their own account (Security tab: type the email, plus the password if the account has one); it's immediate. Both paths use `AccountDeletionService`.
 - **Receipts, not tax invoices,** until the business has a GSTIN. Numbers are sequential per Indian financial year (April to March, IST) and given out inside the payment transaction, so production has no gaps.
 - **Catalog ownership:** after a design exists, its name, description, category, tags, price, visibility, order and SEO text belong to the admin. `pnpm db:seed` only syncs code-owned fields; `SEED_RESET_CATALOG=1` overrides that.
 - **No toast library and no `loading.tsx`.** Every action already shows inline feedback, and every page already streams behind `<Suspense>`.
@@ -122,8 +129,9 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
 | No profile, security or receipts pages for customers | Fixed in 10b |
 | Receipt numbers in the development database have gaps | Expected: the backend e2e tests share the development database and use up real numbers (`ReceiptCounter`). Production numbers have no gaps. The browser tests' fixture orders use `WC-TEST-…` numbers and don't touch the counter. |
 | Payment method on a receipt can be missing | Fetched from Razorpay after payment, best effort; if that call fails the receipt says "Razorpay". There's no retry job. |
-| Admin can't suspend customers or disable invitation links; no activity log | Open, Phase 10c–10d. Admin changes are only in the server logs today. |
-| A deleted customer's access token keeps working for up to 15 minutes | Open, closed by 10c's session check in `JwtAuthGuard`. `/auth/me` already treats them as signed out. |
+| Admin can't disable invitation links | Open, Phase 10d (with "take their links offline" when suspending). Suspension and the activity log are done (10c). |
+| A deleted or suspended customer's access token keeps working for up to 15 minutes | Fixed in 10c: `JwtAuthGuard` checks the session and account on every request (`SessionCheckService`, cached 30 s per API instance). With several API instances, another instance may take up to 30 s to notice. |
+| `LAST_ADMIN` has no test | It can't be reached through the API (the caller is always another active admin who can't change their own role). Kept as a safety net. |
 | Starter designs as HTML | Ported from the React components by hand. Compare them with the old screenshots on a real phone; small spacing differences are likely. (The old dev-only "1 Issue" badge came from the React designs, which are gone.) |
 | Editing a design's page | Plain textarea, no syntax highlighting. Fine for pasting files; a code editor could come later. |
 | Invitation subdomain + `/api` | `<slug>.<site>/api/*` still reaches the API rewrite (the proxy matcher skips `/api`). Harmless: cookies are host-only on the main site, and writes from there fail the Origin check. |
@@ -132,8 +140,8 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
 | Unknown design or category URLs | Show the not-found page with HTTP 200 + `noindex` (Cache Components streams the shell first). A hard 404 would need a check in `proxy.ts`. |
 | Back/forward cache | Off on all pages, because the header's account button reads cookies. Low priority. |
 | Catalog edits made straight through the API | Don't refresh the site's cache until it expires (minutes). Edit in `/admin` instead (it calls the `refreshCatalog()` Server Action). |
-| Frontend tests | Playwright since 10a: 13 browser tests in `e2e/` (sign-out regression, header highlight, account menu, phone width; since 10b the dashboard tabs, profile, password change, the delete dialog and a receipt, including the print view). Still missing: browse → buy → edit → publish, and component tests for the form generator. |
-| Not built (by choice) | RSVP form and list, partial refunds, a block-based design builder, version history for design pages, guest page-view counts. (Role changes and self-service deletion are now planned in Phase 10.) |
+| Frontend tests | Playwright since 10a: 16 browser tests in `e2e/` (sign-out regression, header highlight, account menu, phone width; since 10b the dashboard tabs, profile, password change, the delete dialog and a receipt, including the print view; since 10c an admin suspending and reactivating a customer). Still missing: browse → buy → edit → publish, and component tests for the form generator. |
+| Not built (by choice) | RSVP form and list, partial refunds, a block-based design builder, version history for design pages, guest page-view counts. (Role changes and self-service deletion were added in Phase 10.) |
 
 ## 7. Gotchas (this machine and toolchain)
 
@@ -142,13 +150,14 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
   - **Stopping servers:** `kill` doesn't stop native Node servers. Use PowerShell: `Get-NetTCPConnection -State Listen -LocalPort 3000,4000 | % { Stop-Process -Id $_.OwningProcess -Force }`.
   - **Line endings:** curl cookie jars have CRLF line endings.
 - **`pnpm db:migrate` fails non-interactively** whenever Prisma wants to show a warning. Instead, write the SQL with `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script` into `prisma/migrations/<timestamp>_<name>/migration.sql`, then run `pnpm db:deploy && pnpm db:generate`.
-- **The e2e tests share the development database.** Test users use `@e2e.test` addresses and are cleaned up afterwards. Never run an unscoped destructive job (photo cleanup, deleting all of something) from a test; scope it to test users. See `MediaService.cleanUp({ userId })`.
+- **The e2e tests share the development database.** Test users use `@e2e.test` addresses and are cleaned up afterwards. Never run an unscoped destructive job (photo cleanup, deleting all of something) from a test; scope it to test users. See `MediaService.cleanUp({ userId })`. **A test that deletes an account must remove the anonymised row by id** afterwards (and its log entries): its email becomes `deleted-<id>@deleted.invalid`, so the `@e2e.test` cleanup can't find it (see `admin-users.e2e-spec.ts`). Running a backend e2e suite also deletes every `@e2e.test` account, including ones you made by hand for a visual check.
 - **Screenshots:** headless Chrome's `--window-size=390,…` lays out wider than 390 px. Use `scripts/lib/headless-chrome.mjs` with `mobile: true` for real phone emulation.
 - **`pnpm add` can take about 3 minutes** here. Run it in the background.
 - **Shell escaping eats backslashes** in heredocs and `node -e` scripts (regex escapes like backslash-d, or unicode escapes, come out mangled). Use the Edit/Write tools for code that contains backslashes.
 - **The dev server is slow on this drive.** Each page compiles on its first visit, sometimes for over a minute (Next warns about a "slow filesystem"). For browser tests, use `pnpm build && pnpm start` and then `pnpm test:e2e` (it reuses the running servers).
 - **Don't `git stash` under a running `next dev`.** Files disappearing and coming back left its module graph stale: a signed-in `/dashboard` answered 404 until the dev server was restarted.
-- **A `nest start --watch` can stay alive without serving.** If its app crashes (for example while the Prisma client is being regenerated), the watcher waits for a file change and nothing listens on :4000. Check with `curl http://localhost:4000/v1/health`; touch a source file or start a fresh `pnpm start:dev`.
+- **A `nest start --watch` can stay alive without serving.** If its app crashes (for example while the Prisma client is being regenerated), the watcher waits for a file change and nothing listens on :4000. Check with `curl http://localhost:4000/v1/health`; touch a source file or start a fresh `pnpm start:dev`. Stop the backend before `pnpm db:generate` to avoid this.
+- **Stopping a background `pnpm start` leaves the server running.** Stopping the shell that ran `pnpm start` / `pnpm start:dev` can leave the `node … next start` (or `dist/main`) child listening. Find it with `Get-NetTCPConnection -LocalPort 3000 -State Listen` and check its command line and start time before stopping it, so you only stop your own.
 - **The owner may already have `next dev` running on :3000.** A second one exits with "Another next dev server is already running". Reuse it.
 - **Versions newer than your training data:** Next 16, Nest 12, Prisma 7.10.1 (pinned), Tailwind 4, pnpm 11. Read the bundled docs; see CLAUDE.md.
 
@@ -156,12 +165,9 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
 
 1. **Build Phase 10, one step at a time, in order** (PLAN.md §9). Each step gets its own branch from the previous one (`phase-10a-nav-fixes`, `phase-10b-account`, `phase-10c-admin-users`, `phase-10d-admin-links`), passes both repos' checks, and is shown to the owner before the next starts.
    - ~~**10a — bug fixes and navigation**~~ **Done 2026-12-10** (branch `phase-10a-nav-fixes`): full page load whenever the signed-in user changes, pending flags reset, header highlight and account menu, Playwright with the sign-out regression test, CLAUDE.md "Auth in code" updated. Branch 10b from it.
-   - ~~**10b — customer account area**~~ **Done 2026-12-10** (branch `phase-10b-account`, not pushed yet): profile, email/password change, signed-in devices, self-service deletion, orders and printable receipts, Privacy Policy. Notes in PLAN.md Phase 10b. Branch 10c from it.
-   - **10c — admin:**
-     - activity log first;
-     - then suspend/reactivate (with a session check in the auth guard), sign out everywhere, password-reset email, role changes;
-     - customer filters (active / suspended / unverified / deleted / admins), last seen, CSV export.
-   - **10d — admin links:** every invitation link with live/draft/disabled filters; disable (guest page answers 410) and enable; email the owner.
+   - ~~**10b — customer account area**~~ **Done 2026-12-10** (branch `phase-10b-account`, pushed): profile, email/password change, signed-in devices, self-service deletion, orders and printable receipts, Privacy Policy. Notes in PLAN.md Phase 10b.
+   - ~~**10c — admin customer management**~~ **Done 2026-12-11** (branch `phase-10c-admin-users`, not pushed yet): activity log, session check in the auth guard, suspend/reactivate, sign out everywhere, password-reset and confirmation emails, role changes, customer filters and sort, CSV export, overview tiles, Terms and Privacy. Notes in PLAN.md Phase 10c. Branch 10d from it.
+   - **10d — admin links:** every invitation link with live/draft/disabled filters; disable (guest page answers 410) and enable; email the owner. Plus, moved from 10c: "take their links offline too" when suspending, and reactivation restoring only those links.
    - The "Decisions taken" list at the end of Phase 10 can be changed by the owner before each step is built. Re-read it first.
 2. **After the owner says yes:** merge into `main` in both repos, and push `main`.
 3. **Extend the frontend tests** (set up in 10a): a Playwright smoke test of browse → buy → edit → publish, with the Razorpay popup stubbed.

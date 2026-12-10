@@ -153,3 +153,29 @@ export function passwordChangedEmail(name: string) {
     text: `Hi ${name},\n\nThe password of your ${BRAND} account was just changed, and your other devices were signed out.\n\nIf you didn't do this, use "Forgot password" on the sign-in page to choose a new one, and reply to this email so we can help.`,
   };
 }
+
+export function accountSuspendedEmail(name: string, reason: string) {
+  const safeName = escapeHtml(name);
+  return {
+    subject: `Your ${BRAND} account has been suspended`,
+    html: layout(
+      'Your account has been suspended',
+      `<p style="font-family:Arial,sans-serif;line-height:1.5">Hi ${safeName}, our team has suspended your ${BRAND} account, so you can't sign in for now.</p>
+<p style="font-family:Arial,sans-serif;line-height:1.5"><strong>Reason:</strong> ${escapeHtml(reason)}</p>
+<p style="font-family:Arial,sans-serif;line-height:1.5">If you think this is a mistake, reply to this email and we'll look into it.</p>`,
+    ),
+    text: `Hi ${name},\n\nOur team has suspended your ${BRAND} account, so you can't sign in for now.\n\nReason: ${reason}\n\nIf you think this is a mistake, reply to this email and we'll look into it.`,
+  };
+}
+
+export function accountReactivatedEmail(name: string, signInLink: string) {
+  const safeName = escapeHtml(name);
+  return {
+    subject: `Your ${BRAND} account is active again`,
+    html: layout(
+      'Your account is active again',
+      `<p style="font-family:Arial,sans-serif;line-height:1.5">Hi ${safeName}, your ${BRAND} account is no longer suspended. You can sign in again.</p>${button(signInLink, 'Sign in')}`,
+    ),
+    text: `Hi ${name},\n\nYour ${BRAND} account is no longer suspended. You can sign in again:\n${signInLink}`,
+  };
+}

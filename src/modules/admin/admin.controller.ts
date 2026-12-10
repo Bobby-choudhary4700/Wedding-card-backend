@@ -12,8 +12,14 @@ import {
   Put,
   Query,
   Req,
+  Res,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
+import { csvRow } from '../../common/csv.js';
+import {
+  AdminAuditService,
+  type AdminActionRow,
+} from '../audit/admin-audit.service.js';
 import { Throttle } from '@nestjs/throttler';
 import type { AuthUser } from '../auth/auth.types.js';
 import { CurrentUser, Roles } from '../auth/decorators/auth.decorators.js';
@@ -37,10 +43,14 @@ import {
   type AdminStats,
   type AdminTemplateRow,
   type AdminUserDetail,
-  type AdminUserRow,
+  type AdminUserList,
 } from './admin-queries.service.js';
 import {
+  activityQuerySchema,
   adminIdParamSchema,
+  changeRoleSchema,
+  exportUsersQuerySchema,
+  suspendUserSchema,
   assetNameParamSchema,
   checkTemplateSchema,
   createTemplateSchema,
@@ -53,14 +63,18 @@ import {
   type CreateTemplateInput,
   type PreviewTemplateInput,
   type ListOrdersQuery,
+  type ActivityQuery,
+  type ExportUsersQuery,
   type ListUsersQuery,
+  type SuspendUserInput,
   type UpdateTemplateInput,
 } from './admin.schemas.js';
 
 /**
- * The admin dashboard's API. Every route needs the ADMIN role (checked
- * against the access token, so a role change applies from the next sign-in).
- * Responses carry personal data, so they're never cached.
+ * The admin dashboard's API. Every route needs the ADMIN role (the guard
+ * reads the current role from the database, so a role change applies within
+ * 30 seconds). Responses carry personal data, so they're never cached. Every
+ * change writes an AdminAction (the Activity tab).
  */
 @Roles('ADMIN')
 @Controller('admin')
@@ -72,6 +86,7 @@ export class AdminController {
     private readonly orders: OrdersService,
     private readonly templates: AdminTemplatesService,
     private readonly assets: TemplateAssetsService,
+    private readonly audit: AdminAuditService,
   ) {}
 
   @Get('stats')
@@ -109,14 +124,90 @@ export class AdminController {
     return this.orders.refund(id, admin.id);
   }
 
+  // ── Activity log ───────────────────────────────────────────────────
+
+  @Get('activity')
+  @Header('Cache-Control', 'no-store')
+  activity(
+    @Query({ schema: activityQuerySchema }) query: ActivityQuery,
+  ): Promise<Paginated<AdminActionRow>> {
+    return this.audit.list(query);
+  }
+
   // ── Users ──────────────────────────────────────────────────────────
 
   @Get('users')
   @Header('Cache-Control', 'no-store')
   listUsers(
     @Query({ schema: listUsersQuerySchema }) query: ListUsersQuery,
-  ): Promise<Paginated<AdminUserRow>> {
+  ): Promise<AdminUserList> {
     return this.queries.listUsers(query);
+  }
+
+  /**
+   * Every customer matching the list's filters, as a CSV file (streamed in
+   * batches). Logged first: exporting personal data is an admin action too.
+   */
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Get('users/export.csv')
+  async exportUsers(
+    @CurrentUser() admin: AuthUser,
+    @Query({ schema: exportUsersQuerySchema }) query: ExportUsersQuery,
+    @Res() res: Response,
+  ): Promise<void> {
+    await this.audit.record({
+      adminId: admin.id,
+      action: 'user.export_csv',
+      targetType: 'USER_LIST',
+      targetId: 'all',
+      // Whether there was a search, not the search itself (it may be an email).
+      details: { status: query.status, sort: query.sort, search: !!query.q },
+    });
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="customers-${istDate(new Date())}.csv"`,
+    );
+    // The byte-order mark makes Excel read the file as UTF-8.
+    res.write(
+      '\uFEFF' +
+        csvRow([
+          'Email',
+          'Name',
+          'Phone',
+          'Status',
+          'Role',
+          'Email confirmed',
+          'Joined (IST)',
+          'Last seen (IST)',
+          'Paid orders',
+          'Spent (INR)',
+          'Live invitations',
+          'Invitations',
+        ]),
+    );
+    for await (const batch of this.queries.exportUsers(query)) {
+      for (const u of batch) {
+        res.write(
+          csvRow([
+            u.email,
+            u.name,
+            u.phone,
+            u.status,
+            u.role,
+            u.emailVerified ? 'yes' : 'no',
+            istDateTime(u.createdAt),
+            u.lastSeenAt ? istDateTime(u.lastSeenAt) : null,
+            u.paidOrders,
+            (u.spentInPaise / 100).toFixed(2),
+            u.liveInvitations,
+            u.invitations,
+          ]),
+        );
+      }
+    }
+    res.end();
   }
 
   @Get('users/:id')
@@ -135,6 +226,66 @@ export class AdminController {
     @Param('id', { schema: adminIdParamSchema }) id: string,
   ): Promise<void> {
     return this.accounts.deleteAccount(id, admin.id);
+  }
+
+  /** Signs them out everywhere and blocks sign-in; emails them the reason. */
+  @Post('users/:id/suspend')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  suspendUser(
+    @CurrentUser() admin: AuthUser,
+    @Param('id', { schema: adminIdParamSchema }) id: string,
+    @Body({ schema: suspendUserSchema }) body: SuspendUserInput,
+  ): Promise<void> {
+    return this.accounts.suspend(id, body.reason, admin.id);
+  }
+
+  @Post('users/:id/reactivate')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  reactivateUser(
+    @CurrentUser() admin: AuthUser,
+    @Param('id', { schema: adminIdParamSchema }) id: string,
+  ): Promise<void> {
+    return this.accounts.reactivate(id, admin.id);
+  }
+
+  @Post('users/:id/sign-out-everywhere')
+  @HttpCode(HttpStatus.OK)
+  signOutUserEverywhere(
+    @CurrentUser() admin: AuthUser,
+    @Param('id', { schema: adminIdParamSchema }) id: string,
+  ): Promise<{ count: number }> {
+    return this.accounts.signOutEverywhere(id, admin.id);
+  }
+
+  /** Emails the customer a reset link; the admin never sees a password. */
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('users/:id/password-reset')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  sendUserPasswordReset(
+    @CurrentUser() admin: AuthUser,
+    @Param('id', { schema: adminIdParamSchema }) id: string,
+  ): Promise<void> {
+    return this.accounts.sendPasswordReset(id, admin.id);
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('users/:id/resend-verification')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  resendUserVerification(
+    @CurrentUser() admin: AuthUser,
+    @Param('id', { schema: adminIdParamSchema }) id: string,
+  ): Promise<void> {
+    return this.accounts.resendVerification(id, admin.id);
+  }
+
+  @Patch('users/:id/role')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  changeUserRole(
+    @CurrentUser() admin: AuthUser,
+    @Param('id', { schema: adminIdParamSchema }) id: string,
+    @Body({ schema: changeRoleSchema }) body: { role: 'USER' | 'ADMIN' },
+  ): Promise<void> {
+    return this.accounts.changeRole(id, body.role, admin.id);
   }
 
   // ── Designs ────────────────────────────────────────────────────────
@@ -238,4 +389,19 @@ export class AdminController {
   ): Promise<void> {
     return this.assets.remove(id, name, admin.id);
   }
+}
+
+const IST_OFFSET_MS = 330 * 60 * 1000;
+
+/** "2026-12-10" in India time. */
+function istDate(date: Date): string {
+  return new Date(date.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/** "2026-12-10 17:05" in India time, for spreadsheets. */
+function istDateTime(iso: string): string {
+  return new Date(new Date(iso).getTime() + IST_OFFSET_MS)
+    .toISOString()
+    .slice(0, 16)
+    .replace('T', ' ');
 }

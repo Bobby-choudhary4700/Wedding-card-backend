@@ -38,8 +38,16 @@ model User {
   emailVerified DateTime?
   googleId      String?   @unique
   /// Set when the account is deleted. The row stays (anonymised) because
-  /// paid orders must be kept for tax records; see AdminUsersService.deleteAccount.
+  /// paid orders must be kept for tax records; see AccountDeletionService.
   deletedAt     DateTime?
+  /// Set by an admin: the account can't sign in until it's reactivated.
+  suspendedAt     DateTime?
+  /// Why, as the admin wrote it; also sent to the customer.
+  suspendedReason String?
+  /// The admin who suspended it.
+  suspendedById   String?
+  /// Last sign-in or token refresh, updated at most once an hour.
+  lastSeenAt    DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -48,6 +56,30 @@ model User {
   orders             Order[]
   invitations        Invitation[]
   media              Media[]
+  adminActions       AdminAction[]
+}
+
+/// The admin activity log: one row per change an admin makes. Written in the
+/// same transaction as the change (AdminAuditService.record).
+model AdminAction {
+  id         String   @id @default(cuid())
+  /// Restrict: an admin's history can't disappear (admins can't be deleted).
+  adminId    String
+  /// What happened, e.g. "user.suspend" or "template.replace_html".
+  action     String
+  /// USER | ORDER | TEMPLATE | INVITATION | USER_LIST
+  targetType String
+  /// The changed record's id. Not a foreign key: the log outlives deletions.
+  targetId   String
+  /// Extra facts about the change (never secrets), e.g. { reason } or { from, to }.
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  admin User @relation(fields: [adminId], references: [id], onDelete: Restrict)
+
+  @@index([targetType, targetId, createdAt])
+  @@index([adminId, createdAt])
+  @@index([createdAt])
 }
 
 /// One row per signed-in device. The refresh token cookie is "<id>.<secret>",

@@ -273,6 +273,18 @@ describe('Admin dashboard API (e2e)', () => {
         .expect(200);
       expect(again.body.status).toBe('REFUNDED');
       expect(t.gateway.refundCalls.length).toBe(callsBefore);
+
+      // One log entry, from the refund that actually happened.
+      const log = await t.prisma.adminAction.findMany({
+        where: { targetType: 'ORDER', targetId: order.id },
+      });
+      expect(log).toEqual([
+        expect.objectContaining({
+          adminId: admin.id,
+          action: 'order.refund',
+          details: { amountInPaise: PRICE, refundId: stored.razorpayRefundId },
+        }),
+      ]);
     });
 
     it('refunds exactly once when two admins click at the same time', async () => {

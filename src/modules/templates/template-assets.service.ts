@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import type { Readable } from 'node:stream';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { AdminAuditService } from '../audit/admin-audit.service.js';
 import { MediaService } from '../media/media.service.js';
 import {
   ASSET_EXTENSIONS,
@@ -39,6 +40,7 @@ export class TemplateAssetsService {
     private readonly prisma: PrismaService,
     private readonly media: MediaService,
     private readonly pages: TemplatePagesService,
+    private readonly audit: AdminAuditService,
   ) {}
 
   async list(templateId: string): Promise<TemplateAssetInfo[]> {
@@ -96,23 +98,36 @@ export class TemplateAssetsService {
     const key = assetKey(template.id, name, buffer);
     await this.media.writeFile(key, buffer, type.mime);
 
-    const asset = await this.prisma.templateAsset.upsert({
-      where: { templateId_name: { templateId: template.id, name } },
-      create: {
-        templateId: template.id,
-        name,
-        key,
-        mimeType: type.mime,
-        sizeBytes: buffer.length,
-      },
-      update: { key, mimeType: type.mime, sizeBytes: buffer.length },
-    });
-    if (THUMBNAIL_NAME.test(name)) {
-      await this.prisma.template.update({
-        where: { id: template.id },
-        data: { thumbnailKey: key },
+    const asset = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.templateAsset.upsert({
+        where: { templateId_name: { templateId: template.id, name } },
+        create: {
+          templateId: template.id,
+          name,
+          key,
+          mimeType: type.mime,
+          sizeBytes: buffer.length,
+        },
+        update: { key, mimeType: type.mime, sizeBytes: buffer.length },
       });
-    }
+      if (THUMBNAIL_NAME.test(name)) {
+        await tx.template.update({
+          where: { id: template.id },
+          data: { thumbnailKey: key },
+        });
+      }
+      await this.audit.record(
+        {
+          adminId,
+          action: 'template.asset_upload',
+          targetType: 'TEMPLATE',
+          targetId: template.id,
+          details: { slug: template.slug, name, sizeBytes: buffer.length },
+        },
+        tx,
+      );
+      return saved;
+    });
     if (previous && previous !== key) await this.media.deleteFiles([previous]);
 
     this.logger.log(`Asset ${name} uploaded for design ${template.slug}`, {
@@ -144,20 +159,32 @@ export class TemplateAssetsService {
         message: 'File not found',
       });
     }
-    await this.prisma.templateAsset.delete({ where: { id: asset.id } });
-    if (asset.template.thumbnailKey === asset.key) {
-      // Another thumbnail.* may still be there.
-      const other = (
-        await this.prisma.templateAsset.findMany({
-          where: { templateId },
-          select: { name: true, key: true },
-        })
-      ).find((a) => THUMBNAIL_NAME.test(a.name));
-      await this.prisma.template.update({
-        where: { id: templateId },
-        data: { thumbnailKey: other?.key ?? null },
-      });
-    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.templateAsset.delete({ where: { id: asset.id } });
+      if (asset.template.thumbnailKey === asset.key) {
+        // Another thumbnail.* may still be there.
+        const other = (
+          await tx.templateAsset.findMany({
+            where: { templateId },
+            select: { name: true, key: true },
+          })
+        ).find((a) => THUMBNAIL_NAME.test(a.name));
+        await tx.template.update({
+          where: { id: templateId },
+          data: { thumbnailKey: other?.key ?? null },
+        });
+      }
+      await this.audit.record(
+        {
+          adminId,
+          action: 'template.asset_delete',
+          targetType: 'TEMPLATE',
+          targetId: templateId,
+          details: { slug: asset.template.slug, name },
+        },
+        tx,
+      );
+    });
     await this.media.deleteFiles([asset.key]);
     this.logger.log(
       `Asset ${name} deleted from design ${asset.template.slug}`,

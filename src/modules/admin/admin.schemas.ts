@@ -34,12 +34,69 @@ export const listOrdersQuerySchema = z.object({
 });
 export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;
 
-export const listUsersQuerySchema = z.object({
+/**
+ * `active`: not suspended or deleted. `unverified`: email not confirmed (and
+ * not deleted). `admins`: the ADMIN role. `all` includes deleted accounts.
+ */
+export const USER_FILTERS = [
+  'all',
+  'active',
+  'suspended',
+  'unverified',
+  'deleted',
+  'admins',
+] as const;
+export type UserFilter = (typeof USER_FILTERS)[number];
+
+export const USER_SORTS = ['joined', 'lastSeen', 'spent'] as const;
+
+const userListFilters = {
+  status: z.enum(USER_FILTERS).default('all'),
+  sort: z.enum(USER_SORTS).default('joined'),
   q: search,
+};
+
+export const listUsersQuerySchema = z.object({
+  ...userListFilters,
   page,
   pageSize,
 });
 export type ListUsersQuery = z.infer<typeof listUsersQuerySchema>;
+
+/** The CSV has every matching row, so no paging. */
+export const exportUsersQuerySchema = z.object(userListFilters);
+export type ExportUsersQuery = z.infer<typeof exportUsersQuerySchema>;
+
+export const suspendUserSchema = z.strictObject({
+  /** Shown to the customer in the suspension email. */
+  reason: z
+    .string()
+    .trim()
+    .min(3, 'Give a reason (the customer sees it)')
+    .max(500),
+});
+export type SuspendUserInput = z.infer<typeof suspendUserSchema>;
+
+export const changeRoleSchema = z.strictObject({
+  role: z.enum(['USER', 'ADMIN']),
+});
+
+export const ADMIN_TARGET_TYPES = [
+  'USER',
+  'ORDER',
+  'TEMPLATE',
+  'INVITATION',
+  'USER_LIST',
+] as const;
+
+export const activityQuerySchema = z.object({
+  admin: adminIdParamSchema.optional(),
+  targetType: z.enum(ADMIN_TARGET_TYPES).optional(),
+  targetId: adminIdParamSchema.optional(),
+  page,
+  pageSize: z.coerce.number().int().min(1).max(100).default(50),
+});
+export type ActivityQuery = z.infer<typeof activityQuerySchema>;
 
 const categorySlugs = TEMPLATE_CATEGORIES.map((c) => c.slug) as [
   string,

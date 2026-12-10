@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
@@ -213,6 +214,9 @@ export class AuthController {
       this.cookies.setSession(res, result.accessToken, result.refreshToken);
       res.redirect(HttpStatus.FOUND, `${this.frontendUrl}${next}`);
     } catch (error) {
+      if (isSuspended(error)) {
+        return this.redirectToLogin(res, 'account_suspended', next);
+      }
       this.logger.warn(
         `Google sign-in failed: ${error instanceof Error ? error.message : String(error)}`,
       );
@@ -229,6 +233,16 @@ export class AuthController {
     const params = new URLSearchParams({ error, next });
     res.redirect(HttpStatus.FOUND, `${this.frontendUrl}/login?${params}`);
   }
+}
+
+function isSuspended(error: unknown): boolean {
+  if (!(error instanceof ForbiddenException)) return false;
+  const body = error.getResponse();
+  return (
+    typeof body === 'object' &&
+    body !== null &&
+    (body as { code?: unknown }).code === 'ACCOUNT_SUSPENDED'
+  );
 }
 
 function meta(req: Request): ClientMeta {

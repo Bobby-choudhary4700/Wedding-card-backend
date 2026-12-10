@@ -12,6 +12,7 @@ import { AuthService } from './auth.service.js';
 import { GoogleOAuthService } from './google-oauth.service.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { RolesGuard } from './guards/roles.guard.js';
+import { SessionCheckService } from './session-check.service.js';
 import { SessionsService } from './sessions.service.js';
 import { VerificationTokensService } from './verification-tokens.service.js';
 
@@ -34,6 +35,7 @@ import { VerificationTokensService } from './verification-tokens.service.js';
     AuthService,
     AccountService,
     SessionsService,
+    SessionCheckService,
     VerificationTokensService,
     AuthCookiesService,
     GoogleOAuthService,
@@ -42,5 +44,7 @@ import { VerificationTokensService } from './verification-tokens.service.js';
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],
+  // For the admin's customer actions (suspend, sign out everywhere, emails).
+  exports: [SessionsService, SessionCheckService, VerificationTokensService],
 })
 export class AuthModule {}

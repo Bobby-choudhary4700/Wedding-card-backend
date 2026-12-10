@@ -169,22 +169,18 @@ Field types for v1: `text`, `textarea`, `date`, `time`, `url`, `color`, `select`
 
 | Model | Purpose | Notes |
 |---|---|---|
-| `User` | An account | `role` (`USER`/`ADMIN`), optional `passwordHash` (Google-only accounts), `googleId`, `emailVerified`, `deletedAt` (anonymised; the row stays for its orders) |
+| `User` | An account | `role` (`USER`/`ADMIN`), optional `passwordHash` (Google-only accounts), `googleId`, `emailVerified`, optional `phone`, `deletedAt` (anonymised; the row stays for its orders), `suspendedAt`/`suspendedReason`/`suspendedById`, `lastSeenAt` (at most hourly) |
 | `Session` | One signed-in device | Hashed refresh secret, plus `previousTokenHash`/`rotatedAt` for race-safe rotation; `expiresAt`, `lastUsedAt` |
-| `VerificationToken` | Email-verify and password-reset links | `type` enum (`EMAIL_VERIFY`/`PASSWORD_RESET`), hashed, single-use (`usedAt`) |
+| `VerificationToken` | Email-verify, password-reset and email-change links | `type` enum (`EMAIL_VERIFY`/`PASSWORD_RESET`/`EMAIL_CHANGE`, with `newEmail`), hashed, single-use (`usedAt`) |
 | `TemplateAsset` | A file a design uses | `templateId`, `name` (unique per design), `key`, `mimeType`, `sizeBytes` |
 | `Template` | A design for sale | `slug`, `html` (the page with its manifest), `category`, `priceInPaise`, `schema` + `schemaVersion`, `defaultData`, optional `share` patterns, `isActive`, `sortOrder`, R2 `thumbnailKey`/`previewImageKeys` |
-| `Order` | One purchase attempt | `amountInPaise` copied from the template, `status` (`CREATED`/`PAID`/`REFUNDED`), unique `razorpayOrderId`, `razorpayPaymentId` and `razorpayRefundId`; `refundedAt`, `refundedById` |
+| `Order` | One purchase attempt | `amountInPaise` copied from the template, `status` (`CREATED`/`PAID`/`REFUNDED`), unique `razorpayOrderId`, `razorpayPaymentId` and `razorpayRefundId`; `refundedAt`, `refundedById`; `receiptNumber` (per financial year, via `ReceiptCounter`) and `paymentMethod` once paid |
+| `AdminAction` | The admin activity log | `adminId` (kept: admins with log entries can't be hard-deleted), `action`, `targetType` + `targetId` (no foreign key, so entries outlive their target), `details` JSON (never secrets) |
 | `Invitation` | A customer's invitation, one per paid order | Unique `orderId` and `slug`, `data` JSON, `status` (`DRAFT`/`PUBLISHED`), `allowIndex`, `publishedAt` |
 | `Media` | An uploaded photo | Belongs to an invitation (cascade delete), unique storage `key`, `confirmedAt` set once the file arrives |
 | `WebhookEvent` | Razorpay deliveries already processed | Keyed by `X-Razorpay-Event-Id` |
 
-_Phase 10 (planned) adds:_
-- `User.phone`, `suspendedAt`, `suspendedReason`, `suspendedById` and `lastSeenAt`;
-- an `EMAIL_CHANGE` token type;
-- `Order.receiptNumber` and `paymentMethod`;
-- `Invitation.disabledAt`, `disabledReason`, `disabledNote` and `disabledById`;
-- a new `AdminAction` table (the admin activity log).
+_Phase 10d (planned) adds:_ `Invitation.disabledAt`, `disabledReason`, `disabledNote` and `disabledById`.
 
 _Later: an `Rsvp` table (invitationId, guestName, phone, attending, guestCount, message)._
 
@@ -237,21 +233,22 @@ All routes are prefixed `/v1`. 🔓 = public, 🔒 = logged in, 👑 = admin.
 **Admin** (👑 every route; responses are `no-store`)
 | Method | Path | |
 |---|---|---|
-| GET | `/admin/stats` | Gross, refunded and net revenue; sales per day for 30 days (India time); sales by design; customer and invitation counts |
+| GET | `/admin/stats` | Gross, refunded and net revenue; sales per day for 30 days (India time); sales by design; customers (total, new in 30 days and this month, active in 30 days, suspended) and invitation counts |
 | GET | `/admin/orders?status=&q=&page=` | `status`: `completed` (default: paid + refunded), `paid`, `refunded`, `abandoned`, `all`. `q` matches email, name, order/payment/refund IDs |
 | GET | `/admin/orders/:id` | With customer, design and invitation |
 | POST | `/admin/orders/:id/refund` | Full refund (see §4.3). 409 `ORDER_NOT_REFUNDABLE` unless paid; repeat calls return the refunded order |
-| GET | `/admin/users?q=&page=`, `/admin/users/:id` | Customers with counts; detail with orders and invitations |
+| GET | `/admin/users?status=&sort=&q=&page=`, `/admin/users/:id` | `status`: `all`, `active`, `suspended`, `unverified`, `deleted`, `admins`; `sort`: `joined`, `lastSeen`, `spent`; the list has `counts` per status. Detail: suspension, devices, orders, invitations, the newest log entries |
+| GET | `/admin/users/export.csv?status=&sort=&q=` | Every matching customer as CSV (logged) |
+| POST | `/admin/users/:id/suspend`, `/reactivate`, `/sign-out-everywhere`, `/password-reset`, `/resend-verification` | Suspend takes `{ reason }` (3–500 characters, emailed to them); 409 `CANNOT_SUSPEND_ADMIN`; 400 `CANNOT_TARGET_SELF`; sign-out answers `{ count }` |
+| PATCH | `/admin/users/:id/role` | `{ role }`; 400 `CANNOT_CHANGE_OWN_ROLE`, 409 `LAST_ADMIN`, 409 `ACCOUNT_SUSPENDED` |
+| GET | `/admin/activity?admin=&targetType=&targetId=&page=` | The admin activity log, newest first, with a label for each target |
 | DELETE | `/admin/users/:id` | Deletes invitations, photos, sessions and links, anonymises the user, keeps orders. 409 `CANNOT_DELETE_ADMIN`, 400 `CANNOT_DELETE_SELF` |
-| | _Phase 10 (planned)_ | |
-| GET | `/admin/users?status=&sort=&q=&page=`, `/admin/users/export.csv` | `status`: `all`, `active`, `suspended`, `unverified`, `deleted`, `admins`; `sort`: `joined`, `lastSeen`, `spent` |
-| POST | `/admin/users/:id/suspend`, `/reactivate`, `/sign-out-everywhere`, `/password-reset`, `/resend-verification` | Suspend takes `{ reason, takeLinksOffline }`; 409 `CANNOT_SUSPEND_ADMIN` |
-| PATCH | `/admin/users/:id/role` | `{ role }`; 400 `CANNOT_CHANGE_OWN_ROLE`, 409 `LAST_ADMIN` |
+| | _Phase 10d (planned)_ | |
 | GET | `/admin/invitations?status=&q=&template=&page=`, `/admin/invitations/:id` | `status`: `all`, `live`, `draft`, `disabled` |
 | POST | `/admin/invitations/:id/disable`, `/enable` | Disable takes `{ note }`, shown to the owner; the public page then answers 410 |
-| GET | `/admin/activity?admin=&targetType=&targetId=&page=` | The admin activity log |
+| | _10d: suspend also takes `takeLinksOffline`_ | |
 
-**Account** (🔒, the caller's own account only; Phase 10, planned)
+**Account** (🔒, the caller's own account only; Phase 10b)
 | Method | Path | |
 |---|---|---|
 | PATCH | `/users/me` | `{ name?, phone? }` |
@@ -309,8 +306,8 @@ Every state-changing request whose `Origin` header isn't `FRONTEND_URL` gets 403
 | `/dashboard/orders/[id]` | Dynamic, noindex | Printable receipt ("Download PDF" = the print dialog) |
 | `/dashboard/account` | Dynamic, noindex | Profile (name, phone, email change) |
 | `/dashboard/account/security` | Dynamic, noindex | Password, signed-in devices, delete account |
-| `/admin/invitations[/id]`, `/admin/activity` | Dynamic, noindex | _Phase 10:_ every invitation link (enable/disable), the admin activity log |
-| `/admin`, `/admin/orders[/id]`, `/admin/users[/id]`, `/admin/templates[/id]` | Dynamic, noindex | Admin dashboard (404 for non-admins) |
+| `/admin/invitations[/id]` | Dynamic, noindex | _Phase 10d:_ every invitation link (enable/disable) |
+| `/admin`, `/admin/orders[/id]`, `/admin/users[/id]`, `/admin/templates[/id]`, `/admin/activity` | Dynamic, noindex | Admin dashboard (404 for non-admins): overview, orders and refunds, customers (filters, CSV, account actions), designs, the activity log |
 | `https://<slug>.<invite host>/` | Route handler (`app/invite-page/[slug]`, via `proxy.ts`), noindex default | The published invitation, streamed from the API |
 | `/i/[slug]` | Redirect | Old links redirect to the subdomain |
 | `/invite-og/[slug]` | Route handler | The share picture (og:image) of a published invitation |
@@ -641,53 +638,64 @@ The dashboard gets its own tab bar (`DashboardNav`, built like `AdminNav`): **In
 
 #### 10c — Admin: activity log and customer management
 **Activity log first,** so every new admin action is recorded from the start.
-- [ ] **The log itself:**
+- [x] **The log itself:**
   - migration: `AdminAction` (`adminId`, `action`, `targetType`, `targetId`, `details` JSON, `createdAt`; indexes on target and time);
   - an `AdminAuditService.record(...)`, called in the same transaction as each change;
   - recorded actions: refunds, account deletion, design create, replace, edit and delete, and asset upload/delete;
   - and every action added in 10c and 10d.
-- [ ] `GET /admin/activity?admin=&targetType=&targetId=&page=` and an **Activity** tab in the admin
+- [x] `GET /admin/activity?admin=&targetType=&targetId=&page=` and an **Activity** tab in the admin
 
 **Account status**
-- [ ] Migration: `User.suspendedAt`, `suspendedReason`, `suspendedById`, and `User.lastSeenAt` (set at sign-in and on token refresh, at most once an hour)
-- [ ] **A suspended user can't sign in:**
-  - login, refresh and the Google callback answer 403 `ACCOUNT_SUSPENDED`, with a message to contact support;
+- [x] Migration: `User.suspendedAt`, `suspendedReason`, `suspendedById`, and `User.lastSeenAt` (set at sign-in and on token refresh, at most once an hour)
+- [x] **A suspended user can't sign in:**
+  - login and refresh answer 403 `ACCOUNT_SUSPENDED`, with a message to contact support; the Google callback redirects to `/login?error=account_suspended`;
   - suspending deletes all their sessions;
   - `/auth/me` treats them as signed out.
-- [ ] **No 15-minute window after suspension or deletion:**
+- [x] **No 15-minute window after suspension or deletion:**
   - `JwtAuthGuard` checks that the token's session still exists and the user isn't suspended or deleted;
   - it's one indexed lookup, cached for 30 s per API instance;
   - this also closes the same gap that account deletion has today (§9 Phase 8 notes).
-- [ ] **Admin endpoints:**
-  - `POST /admin/users/:id/suspend` `{ reason, takeLinksOffline }`: if `takeLinksOffline` is set, their live links are disabled with reason `ACCOUNT_SUSPENDED` (10d);
-  - `POST /admin/users/:id/reactivate`: also re-enables only the links that the suspension disabled;
+- [x] **Admin endpoints:**
+  - `POST /admin/users/:id/suspend` `{ reason }` (taking links offline moved to 10d, see the notes);
+  - `POST /admin/users/:id/reactivate`;
   - `POST /admin/users/:id/sign-out-everywhere`;
   - `POST /admin/users/:id/password-reset`: emails the customer a reset link; the admin never sees or sets a password;
   - `POST /admin/users/:id/resend-verification`;
   - `PATCH /admin/users/:id/role` `{ role }`. 400 `CANNOT_CHANGE_OWN_ROLE`, 409 `LAST_ADMIN` (there must always be one admin);
-  - suspend and role changes refuse your own account and other admins (409 `CANNOT_SUSPEND_ADMIN`): demote first.
-- [ ] **Customer list** (`GET /admin/users`): add `status` = `all` | `active` | `suspended` | `unverified` | `deleted` | `admins`, and `sort` = `joined` | `lastSeen` | `spent`. Each row gets status, last seen, amount spent, and invitations (live / total)
-- [ ] `GET /admin/users/export.csv` (same filters, streamed; email, name, phone, status, joined, last seen, orders, spent)
-- [ ] **Frontend `/admin/users`:**
+  - suspend refuses other admins (409 `CANNOT_SUSPEND_ADMIN`): demote first. Every action refuses your own account (400 `CANNOT_TARGET_SELF`) and deleted ones (409 `USER_DELETED`).
+- [x] **Customer list** (`GET /admin/users`): add `status` = `all` | `active` | `suspended` | `unverified` | `deleted` | `admins`, and `sort` = `joined` | `lastSeen` | `spent`. Each row gets status, last seen, amount spent, and invitations (live / total)
+- [x] `GET /admin/users/export.csv` (same filters, streamed; email, name, phone, status, joined, last seen, orders, spent)
+- [x] **Frontend `/admin/users`:**
   - filter tabs: All · Active · Suspended · Unverified · Deleted · Admins, with counts;
   - sort, search (exists), status badges, last seen, spent, live links, and an "Export CSV" button.
-- [ ] **Frontend `/admin/users/[id]`:**
-  - profile and status, signed-in devices, orders, and their invitation links with live/disabled state (enable/disable from 10d);
+- [x] **Frontend `/admin/users/[id]`:**
+  - profile and status, signed-in devices, orders, and their invitation links with live state (disabled state and enable/disable from 10d);
   - the customer's activity-log entries;
-  - an **actions** panel: Suspend / Reactivate (dialog with a required reason and a "take their links offline too" checkbox), Sign out everywhere, Send password-reset email, Resend verification, Make admin / Remove admin, Delete (exists).
+  - an **actions** panel: Suspend / Reactivate (dialog with a required reason; the "take their links offline too" checkbox comes in 10d), Sign out everywhere, Send password-reset email, Resend verification, Make admin / Remove admin, Delete (exists).
   - Every destructive action has a confirmation dialog that states the consequences.
-- [ ] **Emails to the customer:** account suspended (with the reason and a support contact) and reactivated
-- [ ] Overview tiles: active customers (seen in the last 30 days), new this month, suspended
-- [ ] **Terms:** say we may suspend accounts and take invitations offline for misuse (Terms already mentions acceptable use; check the wording)
-- [ ] **Tests (e2e):**
+- [x] **Emails to the customer:** account suspended (with the reason and a support contact) and reactivated
+- [x] Overview tiles: active customers (seen in the last 30 days), new this month, suspended
+- [x] **Terms:** say we may suspend accounts and take invitations offline for misuse (Terms already mentions acceptable use; check the wording)
+- [x] **Tests (e2e):**
   - role gating;
   - a suspended user can't sign in or refresh, and their existing access token stops working within the cache window;
-  - reactivation restores only the links the suspension took down;
-  - the last-admin and own-account guards;
+  - the own-account guards (the last-admin guard can't be reached through the API, see the notes);
   - the CSV needs admin and escapes formula characters (`=`, `+`, `-`, `@`);
   - every action writes one `AdminAction`.
+  - _Moved to 10d:_ reactivation restores only the links the suspension took down.
+
+> **Notes (10c):**
+> - **Taking links offline moved to 10d.** It needs `Invitation.disabledAt`, which is 10d's migration. 10d adds `takeLinksOffline` to the suspend body, the checkbox to the dialog, and "reactivate restores only the links the suspension took down" (with its test). Until then a suspended customer's published invitations stay online, as the Phase 10 decisions say.
+> - **The guard now reads the role from the database** (`SessionCheckService`, `src/modules/auth/session-check.service.ts`): `req.user.role` comes from the live lookup, not the token, so promoting or demoting someone applies within 30 s without signing in again. `forgetUser(id)` / `forgetSession(id)` drop the cache entry at once on this instance; `SessionsService`, `AccountService` and `AdminAccountsService` call them.
+> - **`LAST_ADMIN` can't be reached through the API:** the caller is always another active admin, and you can't change your own role. The check stays as a safety net (for example against two admins demoting each other at once), without a test.
+> - **Suspension and sign-in:** the suspension check is in `startSession`, after the password check, so only someone who knows the password learns that the account is suspended; a wrong password still answers `INVALID_CREDENTIALS`. "Forgot password" silently skips suspended accounts, and the admin's "Send password reset" refuses them (409 `ACCOUNT_SUSPENDED`).
+> - **Deleting an account clears its suspension** (fields and the reason in the activity log), so the log keeps who did what and when, against an id that no longer names anyone (Privacy Policy §5).
+> - **CSV:** `src/common/csv.ts` (formula characters prefixed with `'`, RFC 4180 quoting, CRLF), a BOM so Excel reads UTF-8, times in IST, file `customers-<date>.csv`. The export itself is logged (`user.export_csv`). The button downloads through `apiDownload()` (`@/lib/api/client`), which refreshes an expired session like `apiFetch`.
+> - **Privacy Policy:** now lists the last-seen date and records of staff actions on an account (with how long they're kept). **Terms §9** says what suspension means (sign-in blocked, nothing deleted, reason emailed) and that customers can delete their account themselves.
+> - **Tests:** backend 145 unit and 143 e2e (`test/admin-users.e2e-spec.ts`, 15 tests). Playwright 16: `e2e/admin-users.spec.ts` suspends and reactivates a fifth test account (`suspendee`) through the admin UI, checks the customer is signed out and refused, the filters and the activity log. Tests that delete an account must remove the anonymised row by id afterwards: its email is no longer `@e2e.test`, so the cleanup can't find it.
 
 #### 10d — Admin: invitation links
+- [ ] **Moved from 10c:** `POST /admin/users/:id/suspend` takes `{ reason, takeLinksOffline }` (disables their live links with reason `ACCOUNT_SUSPENDED`), the suspend dialog gets a "take their links offline too" checkbox, and reactivating re-enables only the links that the suspension disabled (e2e test included). Update Terms §9 ("nothing in it is deleted" stays true; say links may be taken offline)
 - [ ] Migration: `Invitation.disabledAt`, `disabledReason` (`ADMIN` | `ACCOUNT_SUSPENDED`), `disabledNote` (shown to the owner), `disabledById`
 - [ ] **A disabled link:**
   - the public page answers **410** with a guest-facing "This invitation isn't available" page (`noindex`), not the 404 page;
@@ -721,8 +729,8 @@ The dashboard gets its own tab bar (`DashboardNav`, built like `AdminNav`): **In
 
 ## 10. Testing strategy
 
-- **Backend (done):** unit tests (124) for auth, signatures, `schemaToZod`, the template engine (escaping, static checks, CSP), logging and more; e2e tests (109, Vitest + Supertest against the local database) for auth, templates, orders and webhooks, the editor and uploads, publishing, hardening, the admin API, and HTML designs (admin flow, rendered pages and their CSP, previews, reserved links, the Origin check).
-- **Frontend (not done yet):** component tests for the form generator, and a Playwright test for the main path: browse → buy → (Razorpay stubbed or test mode) → edit → publish. So far each phase was checked with ad-hoc headless-Chrome scripts (see HANDOFF.md).
+- **Backend (done):** unit tests (145 after Phase 10c) for auth, signatures, `schemaToZod`, the template engine (escaping, static checks, CSP), logging and more; e2e tests (143 after Phase 10c, Vitest + Supertest against the local database) for auth, templates, orders and webhooks, the editor and uploads, publishing, hardening, the admin API, and HTML designs (admin flow, rendered pages and their CSP, previews, reserved links, the Origin check), the account area and admin customer management.
+- **Frontend:** Playwright (`e2e/`, 16 tests after Phase 10c) covers sign-in and account switching, the header, the account area and receipts, and admin suspend/reactivate. Still to do: component tests for the form generator, and the main path: browse → buy → (Razorpay stubbed or test mode) → edit → publish.
 - Use Razorpay **test mode** keys everywhere until launch.
 
 ## 11. Risks & notes
@@ -749,7 +757,7 @@ Phases 0–9 are built. **Next is Phase 10** (§9): bug fixes and navigation, th
 **Engineering**
 - [x] **Phase 10a** (2026-12-10): fix the "Signing out…" bug and the other stale pending states; header with the current section highlighted; account menu; Playwright set up with the first regression tests
 - [x] **Phase 10b** (2026-12-10): customer account area: profile, email and password change, signed-in devices, self-service deletion, orders and printable receipts
-- [ ] **Phase 10c:** admin activity log, then customer management: active/suspended/unverified/deleted filters, suspend and reactivate, sign out everywhere, password-reset email, role changes, CSV export
+- [x] **Phase 10c** (2026-12-11): admin activity log, then customer management: active/suspended/unverified/deleted filters, suspend and reactivate, sign out everywhere, password-reset email, role changes, CSV export
 - [ ] **Phase 10d:** admin invitation links: every link with live/draft/disabled filters, disable and enable (guest page answers 410), owner notified
 - [ ] Fix the dev-only instant-navigation/prerender warnings on `/`, `/templates/[slug]`, `/templates/category/[category]` and `/templates/royal-marigold/preview` (HANDOFF.md §6)
 - [ ] Frontend tests: Playwright smoke test of the main path (browse → buy → edit → publish); component tests for the form generator

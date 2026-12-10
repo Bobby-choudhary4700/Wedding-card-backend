@@ -5,8 +5,19 @@ import type {
   Role,
 } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import {
+  AdminAuditService,
+  type AdminActionRow,
+} from '../audit/admin-audit.service.js';
+import { describeDevice, maskIp } from '../auth/devices.js';
 import type { Paginated } from '../templates/templates.service.js';
-import type { ListOrdersQuery, ListUsersQuery } from './admin.schemas.js';
+import {
+  USER_FILTERS,
+  type ExportUsersQuery,
+  type ListOrdersQuery,
+  type ListUsersQuery,
+  type UserFilter,
+} from './admin.schemas.js';
 
 export interface AdminOrderRow {
   id: string;
@@ -24,20 +35,46 @@ export interface AdminOrderRow {
   invitation: { id: string; slug: string; status: string } | null;
 }
 
+export type AdminUserStatus = 'active' | 'suspended' | 'deleted';
+
 export interface AdminUserRow {
   id: string;
   name: string;
   email: string;
+  phone: string | null;
   role: Role;
+  status: AdminUserStatus;
   emailVerified: boolean;
   signInMethods: ('password' | 'google')[];
   createdAt: string;
   deletedAt: string | null;
+  lastSeenAt: string | null;
   paidOrders: number;
+  /** Paid orders that weren't refunded. */
+  spentInPaise: number;
   invitations: number;
+  /** Published invitations (guests can open them). */
+  liveInvitations: number;
+}
+
+export interface AdminUserList extends Paginated<AdminUserRow> {
+  /** How many accounts each filter tab has, with the search applied. */
+  counts: Record<UserFilter, number>;
 }
 
 export interface AdminUserDetail extends AdminUserRow {
+  suspension: {
+    at: string;
+    reason: string | null;
+    by: { id: string; name: string } | null;
+  } | null;
+  devices: {
+    id: string;
+    device: string;
+    ip: string | null;
+    lastUsedAt: string;
+    createdAt: string;
+  }[];
   orders: AdminOrderRow[];
   invitationList: {
     id: string;
@@ -46,6 +83,8 @@ export interface AdminUserDetail extends AdminUserRow {
     status: string;
     updatedAt: string;
   }[];
+  /** The newest admin actions on this account. */
+  activity: AdminActionRow[];
 }
 
 export interface AdminTemplateRow {
@@ -82,7 +121,15 @@ export interface AdminStats {
     paidOrders: number;
     netInPaise: number;
   }[];
-  customers: { total: number; newLast30Days: number };
+  customers: {
+    total: number;
+    newLast30Days: number;
+    /** Signed in or used the site in the last 30 days. */
+    activeLast30Days: number;
+    /** Since the 1st of this month, India time. */
+    newThisMonth: number;
+    suspended: number;
+  };
   invitations: { total: number; published: number };
 }
 
@@ -102,7 +149,10 @@ type OrderWithRelations = Prisma.OrderGetPayload<{
 /** Read-only queries for the admin dashboard. Changes go through the domain services. */
 @Injectable()
 export class AdminQueriesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AdminAuditService,
+  ) {}
 
   async listOrders(query: ListOrdersQuery): Promise<Paginated<AdminOrderRow>> {
     const statusFilter: Record<
@@ -156,34 +206,48 @@ export class AdminQueriesService {
     return toOrderRow(row);
   }
 
-  async listUsers(query: ListUsersQuery): Promise<Paginated<AdminUserRow>> {
-    const where: Prisma.UserWhereInput = query.q
-      ? {
-          OR: [
-            { email: { contains: query.q, mode: 'insensitive' } },
-            { name: { contains: query.q, mode: 'insensitive' } },
-            { id: query.q },
-          ],
-        }
-      : {};
-    const [total, rows] = await Promise.all([
+  async listUsers(query: ListUsersQuery): Promise<AdminUserList> {
+    const where = userWhere(query.status, query.q);
+    const skip = (query.page - 1) * query.pageSize;
+    const [total, counts, rows] = await Promise.all([
       this.prisma.user.count({ where }),
-      this.prisma.user.findMany({
-        where,
-        include: userCounts,
-        orderBy: { createdAt: 'desc' },
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
-      }),
+      this.userCounts(query.q),
+      query.sort === 'spent'
+        ? this.orderedUserIds(query).then((ids) =>
+            this.userRowsById(ids.slice(skip, skip + query.pageSize)),
+          )
+        : this.prisma.user
+            .findMany({
+              where,
+              include: userInclude,
+              orderBy: userOrder(query.sort),
+              skip,
+              take: query.pageSize,
+            })
+            .then((users) => this.withTotals(users)),
     ]);
-    return paginate(rows.map(toUserRow), query, total);
+    return { ...paginate(rows, query, total), counts };
+  }
+
+  /**
+   * Every matching customer, in batches, for the CSV export. Ids first (one
+   * light query), then full rows batch by batch.
+   */
+  async *exportUsers(
+    query: ExportUsersQuery,
+    batchSize = 500,
+  ): AsyncGenerator<AdminUserRow[]> {
+    const ids = await this.orderedUserIds(query);
+    for (let i = 0; i < ids.length; i += batchSize) {
+      yield await this.userRowsById(ids.slice(i, i + batchSize));
+    }
   }
 
   async getUser(id: string): Promise<AdminUserDetail> {
     const user = await this.prisma.user.findUnique({
       where: { id },
       include: {
-        ...userCounts,
+        ...userInclude,
         orders: {
           include: orderInclude,
           orderBy: { createdAt: 'desc' },
@@ -200,6 +264,11 @@ export class AdminQueriesService {
           orderBy: { updatedAt: 'desc' },
           take: 100,
         },
+        sessions: {
+          where: { expiresAt: { gt: new Date() } },
+          orderBy: { lastUsedAt: 'desc' },
+          take: 50,
+        },
       },
     });
     if (!user) {
@@ -208,14 +277,131 @@ export class AdminQueriesService {
         message: 'User not found',
       });
     }
+    const [[row], suspendedBy, activity] = await Promise.all([
+      this.withTotals([user]),
+      user.suspendedById
+        ? this.prisma.user.findUnique({
+            where: { id: user.suspendedById },
+            select: { id: true, name: true },
+          })
+        : null,
+      this.audit.list({
+        targetType: 'USER',
+        targetId: id,
+        page: 1,
+        pageSize: 20,
+      }),
+    ]);
     return {
-      ...toUserRow(user),
+      ...row,
+      suspension: user.suspendedAt
+        ? {
+            at: user.suspendedAt.toISOString(),
+            reason: user.suspendedReason,
+            by: suspendedBy,
+          }
+        : null,
+      devices: user.sessions.map((s) => ({
+        id: s.id,
+        device: describeDevice(s.userAgent),
+        ip: maskIp(s.ip),
+        lastUsedAt: s.lastUsedAt.toISOString(),
+        createdAt: s.createdAt.toISOString(),
+      })),
       orders: user.orders.map(toOrderRow),
       invitationList: user.invitations.map((i) => ({
         ...i,
         updatedAt: i.updatedAt.toISOString(),
       })),
+      activity: activity.items,
     };
+  }
+
+  /** One count per filter tab, with the search applied. */
+  private async userCounts(q: string | undefined) {
+    const entries = await Promise.all(
+      USER_FILTERS.map(
+        async (f) =>
+          [
+            f,
+            await this.prisma.user.count({ where: userWhere(f, q) }),
+          ] as const,
+      ),
+    );
+    return Object.fromEntries(entries) as Record<UserFilter, number>;
+  }
+
+  /**
+   * Matching user ids in list order. For `spent` the order is computed here:
+   * Prisma can't sort by a sum over a relation. Fine at this shop's scale (it
+   * reads one id per customer); revisit with SQL if customers reach six digits.
+   */
+  private async orderedUserIds(query: ExportUsersQuery): Promise<string[]> {
+    const where = userWhere(query.status, query.q);
+    if (query.sort !== 'spent') {
+      const rows = await this.prisma.user.findMany({
+        where,
+        select: { id: true },
+        orderBy: userOrder(query.sort),
+      });
+      return rows.map((r) => r.id);
+    }
+    const [users, spent] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        select: { id: true, createdAt: true },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.order.groupBy({
+        by: ['userId'],
+        where: { status: 'PAID' },
+        _sum: { amountInPaise: true },
+      }),
+    ]);
+    const totals = new Map(
+      spent.map((s) => [s.userId, s._sum.amountInPaise ?? 0]),
+    );
+    // Stable sort: equal totals keep the newest-first order.
+    return users
+      .map((u) => ({ id: u.id, spent: totals.get(u.id) ?? 0 }))
+      .sort((a, b) => b.spent - a.spent)
+      .map((u) => u.id);
+  }
+
+  /** Full rows for these ids, in the same order. */
+  private async userRowsById(ids: string[]): Promise<AdminUserRow[]> {
+    if (ids.length === 0) return [];
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: ids } },
+      include: userInclude,
+    });
+    const rows = new Map((await this.withTotals(users)).map((r) => [r.id, r]));
+    return ids.flatMap((id) => rows.get(id) ?? []);
+  }
+
+  /** Adds what _count can't give: money spent and live invitations. */
+  private async withTotals(users: UserWithCounts[]): Promise<AdminUserRow[]> {
+    if (users.length === 0) return [];
+    const ids = users.map((u) => u.id);
+    const [spent, live] = await Promise.all([
+      this.prisma.order.groupBy({
+        by: ['userId'],
+        where: { status: 'PAID', userId: { in: ids } },
+        _sum: { amountInPaise: true },
+      }),
+      this.prisma.invitation.groupBy({
+        by: ['userId'],
+        where: { status: 'PUBLISHED', userId: { in: ids } },
+        _count: { _all: true },
+      }),
+    ]);
+    const spentBy = new Map(
+      spent.map((s) => [s.userId, s._sum.amountInPaise ?? 0]),
+    );
+    const liveBy = new Map(live.map((l) => [l.userId, l._count._all]));
+    return users.map((u) =>
+      toUserRow(u, spentBy.get(u.id) ?? 0, liveBy.get(u.id) ?? 0),
+    );
   }
 
   async listTemplates(): Promise<AdminTemplateRow[]> {
@@ -261,6 +447,9 @@ export class AdminQueriesService {
       newUsers,
       invites,
       published,
+      activeUsers,
+      newThisMonth,
+      suspended,
     ] = await Promise.all([
       this.prisma.order.groupBy({
         by: ['status'],
@@ -293,6 +482,19 @@ export class AdminQueriesService {
       }),
       this.prisma.invitation.count(),
       this.prisma.invitation.count({ where: { status: 'PUBLISHED' } }),
+      this.prisma.user.count({
+        where: { role: 'USER', deletedAt: null, lastSeenAt: { gte: since } },
+      }),
+      this.prisma.user.count({
+        where: {
+          role: 'USER',
+          deletedAt: null,
+          createdAt: { gte: istMonthStart(now) },
+        },
+      }),
+      this.prisma.user.count({
+        where: { deletedAt: null, suspendedAt: { not: null } },
+      }),
     ]);
 
     const sum = (status: OrderStatus) =>
@@ -336,13 +538,19 @@ export class AdminQueriesService {
       },
       last30Days,
       byTemplate,
-      customers: { total: users, newLast30Days: newUsers },
+      customers: {
+        total: users,
+        newLast30Days: newUsers,
+        activeLast30Days: activeUsers,
+        newThisMonth,
+        suspended,
+      },
       invitations: { total: invites, published },
     };
   }
 }
 
-const userCounts = {
+const userInclude = {
   _count: {
     select: {
       orders: { where: { status: 'PAID' as const } },
@@ -350,6 +558,49 @@ const userCounts = {
     },
   },
 } satisfies Prisma.UserInclude;
+
+type UserWithCounts = Prisma.UserGetPayload<{ include: typeof userInclude }>;
+
+function userWhere(
+  filter: UserFilter,
+  q: string | undefined,
+): Prisma.UserWhereInput {
+  const byFilter: Record<UserFilter, Prisma.UserWhereInput> = {
+    all: {},
+    active: { deletedAt: null, suspendedAt: null },
+    suspended: { deletedAt: null, suspendedAt: { not: null } },
+    unverified: { deletedAt: null, emailVerified: null },
+    deleted: { deletedAt: { not: null } },
+    admins: { deletedAt: null, role: 'ADMIN' },
+  };
+  return {
+    ...byFilter[filter],
+    ...(q && {
+      OR: [
+        { email: { contains: q, mode: 'insensitive' } },
+        { name: { contains: q, mode: 'insensitive' } },
+        { phone: { contains: q.replace(/\D/g, '') || q } },
+        { id: q },
+      ],
+    }),
+  };
+}
+
+function userOrder(
+  sort: 'joined' | 'lastSeen' | 'spent',
+): Prisma.UserOrderByWithRelationInput[] {
+  return sort === 'lastSeen'
+    ? [{ lastSeenAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }]
+    : [{ createdAt: 'desc' }];
+}
+
+/** Midnight on the 1st of this month in India, as a UTC instant. */
+function istMonthStart(now: Date): Date {
+  const ist = new Date(now.getTime() + IST_OFFSET_MS);
+  return new Date(
+    Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), 1) - IST_OFFSET_MS,
+  );
+}
 
 function toOrderRow(o: OrderWithRelations): AdminOrderRow {
   return {
@@ -375,13 +626,17 @@ function toOrderRow(o: OrderWithRelations): AdminOrderRow {
 }
 
 function toUserRow(
-  u: Prisma.UserGetPayload<{ include: typeof userCounts }>,
+  u: UserWithCounts,
+  spentInPaise: number,
+  liveInvitations: number,
 ): AdminUserRow {
   return {
     id: u.id,
     name: u.name,
     email: u.email,
+    phone: u.phone,
     role: u.role,
+    status: u.deletedAt ? 'deleted' : u.suspendedAt ? 'suspended' : 'active',
     emailVerified: u.emailVerified !== null,
     signInMethods: [
       ...(u.passwordHash ? (['password'] as const) : []),
@@ -389,8 +644,11 @@ function toUserRow(
     ],
     createdAt: u.createdAt.toISOString(),
     deletedAt: u.deletedAt?.toISOString() ?? null,
+    lastSeenAt: u.lastSeenAt?.toISOString() ?? null,
     paidOrders: u._count.orders,
+    spentInPaise,
     invitations: u._count.invitations,
+    liveInvitations,
   };
 }
 

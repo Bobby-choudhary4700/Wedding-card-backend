@@ -2,6 +2,7 @@ import type { ConfigService } from '@nestjs/config';
 import { sha256 } from '../../common/crypto.js';
 import type { Env } from '../../config/env.schema.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
+import type { SessionCheckService } from './session-check.service.js';
 import { parseRefreshToken, SessionsService } from './sessions.service.js';
 
 type SessionRow = {
@@ -23,9 +24,14 @@ function setup(row: SessionRow | null, rotated = 1) {
     },
   };
   const config = { get: () => 30 } as unknown as ConfigService<Env, true>;
+  const sessionCheck = {
+    forgetSession: () => undefined,
+    forgetUser: () => undefined,
+  } as unknown as SessionCheckService;
   const service = new SessionsService(
     prisma as unknown as PrismaService,
     config,
+    sessionCheck,
   );
   return { service, prisma };
 }

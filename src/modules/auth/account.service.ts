@@ -25,6 +25,7 @@ import { EMAIL_VERIFY_TTL_MS } from './auth.constants.js';
 import type { AuthUser } from './auth.types.js';
 import { describeDevice, maskIp } from './devices.js';
 import { hashPassword, verifyPassword } from './password.js';
+import { SessionCheckService } from './session-check.service.js';
 import { VerificationTokensService } from './verification-tokens.service.js';
 
 /** One row of "signed-in devices". */
@@ -67,6 +68,7 @@ export class AccountService {
     private readonly tokens: VerificationTokensService,
     private readonly mail: MailService,
     private readonly deletion: AccountDeletionService,
+    private readonly sessionCheck: SessionCheckService,
   ) {}
 
   async updateProfile(
@@ -178,6 +180,7 @@ export class AccountService {
     await this.prisma.session.deleteMany({
       where: { userId: user.id, id: { not: caller.sessionId } },
     });
+    this.sessionCheck.forgetUser(user.id);
     this.logger.log('Password changed', { userId: user.id });
     await this.mail.sendPasswordChanged(user.email, user.name);
     return toPublicUser(updated);
@@ -210,6 +213,7 @@ export class AccountService {
     const { count } = await this.prisma.session.deleteMany({
       where: { id: sessionId, userId: caller.id },
     });
+    this.sessionCheck.forgetSession(sessionId);
     if (count === 0) {
       throw new NotFoundException({
         code: 'SESSION_NOT_FOUND',
@@ -222,6 +226,7 @@ export class AccountService {
     const { count } = await this.prisma.session.deleteMany({
       where: { userId: caller.id, id: { not: caller.sessionId } },
     });
+    this.sessionCheck.forgetUser(caller.id);
     return { count };
   }
 
@@ -240,6 +245,7 @@ export class AccountService {
     }
     await this.checkPassword(user, input.password);
     await this.deletion.deleteAccount(user.id, 'self');
+    this.sessionCheck.forgetUser(user.id);
   }
 
   /** The caller's account; a deleted one counts as signed out. */

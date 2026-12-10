@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import nodemailer, { type Transporter } from 'nodemailer';
 import type { Env } from '../../config/env.schema.js';
 import {
+  accountReactivatedEmail,
+  accountSuspendedEmail,
   emailChangedNoticeEmail,
   emailChangeEmail,
   orderConfirmationEmail,
@@ -93,6 +95,21 @@ export class MailService implements OnModuleInit {
 
   sendPasswordChanged(to: string, name: string): Promise<void> {
     return this.send({ to, ...passwordChangedEmail(name) });
+  }
+
+  sendAccountSuspended(
+    to: string,
+    name: string,
+    reason: string,
+  ): Promise<void> {
+    return this.send({ to, ...accountSuspendedEmail(name, reason) });
+  }
+
+  sendAccountReactivated(to: string, name: string): Promise<void> {
+    return this.send({
+      to,
+      ...accountReactivatedEmail(name, `${this.frontendUrl}/login`),
+    });
   }
 
   sendRefundNotice(

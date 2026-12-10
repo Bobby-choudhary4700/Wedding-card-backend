@@ -5,6 +5,7 @@ import type { Env } from '../../config/env.schema.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { REFRESH_REUSE_GRACE_MS } from './auth.constants.js';
 import type { ClientMeta } from './auth.types.js';
+import { SessionCheckService } from './session-check.service.js';
 
 export interface IssuedSession {
   sessionId: string;
@@ -44,6 +45,7 @@ export class SessionsService {
   constructor(
     private readonly prisma: PrismaService,
     config: ConfigService<Env, true>,
+    private readonly sessionCheck: SessionCheckService,
   ) {
     this.ttlMs =
       config.get('REFRESH_TTL_DAYS', { infer: true }) * 24 * 60 * 60 * 1000;
@@ -103,6 +105,7 @@ export class SessionsService {
         `Refresh token reuse detected for session ${session.id}; revoking it`,
       );
       await this.prisma.session.deleteMany({ where: { id: session.id } });
+      this.sessionCheck.forgetSession(session.id);
       return null;
     }
 
@@ -140,11 +143,13 @@ export class SessionsService {
     // Only the holder of the secret may sign the session out.
     if (session && safeEqual(sha256(parsed.secret), session.refreshTokenHash)) {
       await this.prisma.session.deleteMany({ where: { id: session.id } });
+      this.sessionCheck.forgetSession(session.id);
     }
   }
 
   async revokeAllForUser(userId: string): Promise<void> {
     await this.prisma.session.deleteMany({ where: { userId } });
+    this.sessionCheck.forgetUser(userId);
   }
 }
 

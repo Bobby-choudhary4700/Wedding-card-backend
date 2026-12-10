@@ -11,6 +11,7 @@ import type { Env } from '../../config/env.schema.js';
 import type { Order, Template } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InvitationsService } from '../invitations/invitations.service.js';
+import { AdminAuditService } from '../audit/admin-audit.service.js';
 import { MailService } from '../mail/mail.service.js';
 import { MediaService } from '../media/media.service.js';
 import {
@@ -82,6 +83,7 @@ export class OrdersService {
     private readonly mail: MailService,
     private readonly media: MediaService,
     private readonly config: ConfigService<Env, true>,
+    private readonly audit: AdminAuditService,
   ) {}
 
   /** Starts (or resumes) checkout for one design. The price comes from the database. */
@@ -365,6 +367,21 @@ export class OrdersService {
         },
       });
       if (count === 0) return { newlyRefunded: false, keys: [] as string[] };
+      if (adminId) {
+        await this.audit.record(
+          {
+            adminId,
+            action: 'order.refund',
+            targetType: 'ORDER',
+            targetId: order.id,
+            details: {
+              amountInPaise: order.amountInPaise,
+              refundId: razorpayRefundId,
+            },
+          },
+          tx,
+        );
+      }
       const invitation = await tx.invitation.findUnique({
         where: { orderId: order.id },
         select: { id: true, media: { select: { key: true } } },

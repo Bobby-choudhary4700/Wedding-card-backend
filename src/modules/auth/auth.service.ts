@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -41,6 +42,17 @@ const invalidCredentials = () =>
     code: 'INVALID_CREDENTIALS',
     message: 'Incorrect email or password',
   });
+
+/** Suspended by an admin: no sign-in until they reactivate the account. */
+export const accountSuspended = () =>
+  new ForbiddenException({
+    code: 'ACCOUNT_SUSPENDED',
+    message:
+      'This account has been suspended. Please contact support if you think this is a mistake.',
+  });
+
+/** lastSeenAt is written at most this often per account. */
+const LAST_SEEN_EVERY_MS = 60 * 60 * 1000;
 
 const invalidToken = () =>
   new BadRequestException({
@@ -107,12 +119,18 @@ export class AuthService {
     const user = rotated
       ? await this.prisma.user.findUnique({ where: { id: rotated.userId } })
       : null;
-    if (!rotated || !user) {
+    if (!rotated || !user || user.deletedAt) {
       throw new UnauthorizedException({
         code: 'INVALID_REFRESH_TOKEN',
         message: 'Please sign in again',
       });
     }
+    if (user.suspendedAt) {
+      // Suspending deletes sessions; this covers a refresh racing with it.
+      await this.sessions.revokeAllForUser(user.id);
+      throw accountSuspended();
+    }
+    await this.touchLastSeen(user);
     return {
       user: toPublicUser(user),
       accessToken: await this.signAccessToken(user, rotated.sessionId),
@@ -126,9 +144,9 @@ export class AuthService {
 
   async me(userId: string): Promise<PublicUser> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    // A deleted account's access token stays valid for up to 15 minutes; the
-    // site treats this 401 as signed out.
-    if (!user || user.deletedAt) {
+    // The guard already refuses suspended and deleted accounts (within its
+    // 30-second cache); the site treats this 401 as signed out.
+    if (!user || user.deletedAt || user.suspendedAt) {
       throw new UnauthorizedException({
         code: 'UNAUTHENTICATED',
         message: 'Sign in required',
@@ -157,7 +175,8 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({
       where: { email: normalizeEmail(email) },
     });
-    if (!user) return;
+    // A suspended account couldn't use the new password anyway.
+    if (!user || user.suspendedAt) return;
     const token = await this.tokens.issue(
       user.id,
       'PASSWORD_RESET',
@@ -228,16 +247,31 @@ export class AuthService {
     return this.startSession(user, meta);
   }
 
+  /** Every sign-in ends here, so this is where suspended accounts are stopped. */
   private async startSession(
     user: User,
     meta: ClientMeta,
   ): Promise<AuthResult> {
+    if (user.suspendedAt) throw accountSuspended();
     const session = await this.sessions.create(user.id, meta);
+    await this.touchLastSeen(user);
     return {
       user: toPublicUser(user),
       accessToken: await this.signAccessToken(user, session.sessionId),
       refreshToken: session.refreshToken,
     };
+  }
+
+  private async touchLastSeen(user: User): Promise<void> {
+    const cutoff = new Date(Date.now() - LAST_SEEN_EVERY_MS);
+    if (user.lastSeenAt && user.lastSeenAt > cutoff) return;
+    await this.prisma.user.updateMany({
+      where: {
+        id: user.id,
+        OR: [{ lastSeenAt: null }, { lastSeenAt: { lt: cutoff } }],
+      },
+      data: { lastSeenAt: new Date() },
+    });
   }
 
   private signAccessToken(user: User, sessionId: string): Promise<string> {

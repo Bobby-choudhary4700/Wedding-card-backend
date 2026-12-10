@@ -567,6 +567,17 @@ describe('HTML templates (e2e)', () => {
         .delete(`/v1/admin/templates/${fresh.body.id}`)
         .set('Cookie', admin.cookies)
         .expect(204);
+      // Each change wrote one log entry; the deleted design keeps its slug there.
+      const log = await t.prisma.adminAction.findMany({
+        where: { targetType: 'TEMPLATE', targetId: fresh.body.id },
+        orderBy: { createdAt: 'asc' },
+      });
+      expect(log.map((a) => a.action)).toEqual([
+        'template.create',
+        'template.asset_upload',
+        'template.delete',
+      ]);
+      expect(log[2].details).toMatchObject({ slug: fresh.body.slug });
       expect(
         await t.prisma.templateAsset.count({
           where: { templateId: fresh.body.id },
