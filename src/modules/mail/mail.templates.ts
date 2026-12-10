@@ -154,28 +154,88 @@ export function passwordChangedEmail(name: string) {
   };
 }
 
-export function accountSuspendedEmail(name: string, reason: string) {
+/** Customer text in a subject line: no line breaks, at most 80 characters. */
+const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, 80);
+
+/** "your invitation" / "your 2 invitations" */
+const invitationsPhrase = (n: number) =>
+  n === 1 ? 'your published invitation' : `your ${n} published invitations`;
+
+export function accountSuspendedEmail(
+  name: string,
+  reason: string,
+  linksTakenOffline = 0,
+) {
   const safeName = escapeHtml(name);
+  const links =
+    linksTakenOffline > 0
+      ? `We've also taken ${invitationsPhrase(linksTakenOffline)} offline: guests who open the link see that it isn't available.`
+      : null;
   return {
     subject: `Your ${BRAND} account has been suspended`,
     html: layout(
       'Your account has been suspended',
       `<p style="font-family:Arial,sans-serif;line-height:1.5">Hi ${safeName}, our team has suspended your ${BRAND} account, so you can't sign in for now.</p>
 <p style="font-family:Arial,sans-serif;line-height:1.5"><strong>Reason:</strong> ${escapeHtml(reason)}</p>
-<p style="font-family:Arial,sans-serif;line-height:1.5">If you think this is a mistake, reply to this email and we'll look into it.</p>`,
+${links ? `<p style="font-family:Arial,sans-serif;line-height:1.5">${links}</p>\n` : ''}<p style="font-family:Arial,sans-serif;line-height:1.5">If you think this is a mistake, reply to this email and we'll look into it.</p>`,
     ),
-    text: `Hi ${name},\n\nOur team has suspended your ${BRAND} account, so you can't sign in for now.\n\nReason: ${reason}\n\nIf you think this is a mistake, reply to this email and we'll look into it.`,
+    text: `Hi ${name},\n\nOur team has suspended your ${BRAND} account, so you can't sign in for now.\n\nReason: ${reason}\n\n${links ? `${links}\n\n` : ''}If you think this is a mistake, reply to this email and we'll look into it.`,
   };
 }
 
-export function accountReactivatedEmail(name: string, signInLink: string) {
+export function accountReactivatedEmail(
+  name: string,
+  signInLink: string,
+  linksRestored = 0,
+) {
   const safeName = escapeHtml(name);
+  const links =
+    linksRestored > 0
+      ? ` ${linksRestored === 1 ? 'Your invitation is' : 'Your invitations are'} back online at the same link.`
+      : '';
   return {
     subject: `Your ${BRAND} account is active again`,
     html: layout(
       'Your account is active again',
-      `<p style="font-family:Arial,sans-serif;line-height:1.5">Hi ${safeName}, your ${BRAND} account is no longer suspended. You can sign in again.</p>${button(signInLink, 'Sign in')}`,
+      `<p style="font-family:Arial,sans-serif;line-height:1.5">Hi ${safeName}, your ${BRAND} account is no longer suspended. You can sign in again.${links}</p>${button(signInLink, 'Sign in')}`,
     ),
-    text: `Hi ${name},\n\nYour ${BRAND} account is no longer suspended. You can sign in again:\n${signInLink}`,
+    text: `Hi ${name},\n\nYour ${BRAND} account is no longer suspended. You can sign in again:\n${signInLink}${links ? `\n\n${links.trim()}` : ''}`,
+  };
+}
+
+export function invitationDisabledEmail(
+  name: string,
+  invitation: { title: string; url: string },
+  note: string,
+  dashboardLink: string,
+) {
+  const safeName = escapeHtml(name);
+  return {
+    subject: `Your invitation "${oneLine(invitation.title)}" has been taken offline`,
+    html: layout(
+      'Your invitation has been taken offline',
+      `<p style="font-family:Arial,sans-serif;line-height:1.5">Hi ${safeName}, our team has taken your invitation <strong>${escapeHtml(invitation.title)}</strong> offline. Guests who open ${escapeHtml(invitation.url)} now see that it isn't available.</p>
+<p style="font-family:Arial,sans-serif;line-height:1.5"><strong>Why:</strong> ${escapeHtml(note)}</p>
+<p style="font-family:Arial,sans-serif;line-height:1.5">You can still edit it, but you can't publish it or change its link until we put it back online. If you think this is a mistake, or once you've fixed the problem, reply to this email.</p>${button(dashboardLink, 'Open your invitations')}`,
+    ),
+    text: `Hi ${name},\n\nOur team has taken your invitation "${invitation.title}" offline. Guests who open ${invitation.url} now see that it isn't available.\n\nWhy: ${note}\n\nYou can still edit it, but you can't publish it or change its link until we put it back online. If you think this is a mistake, or once you've fixed the problem, reply to this email.\n\n${dashboardLink}`,
+  };
+}
+
+export function invitationEnabledEmail(
+  name: string,
+  invitation: { title: string; url: string; live: boolean },
+) {
+  const safeName = escapeHtml(name);
+  const where = invitation.live
+    ? `Guests can open it again at ${invitation.url}.`
+    : 'You can publish it again whenever you like.';
+  return {
+    subject: `Your invitation "${oneLine(invitation.title)}" is back online`,
+    html: layout(
+      'Your invitation is back online',
+      `<p style="font-family:Arial,sans-serif;line-height:1.5">Hi ${safeName}, our team has put your invitation <strong>${escapeHtml(invitation.title)}</strong> back online. ${escapeHtml(where)}</p>`,
+    ),
+    text: `Hi ${name},\n\nOur team has put your invitation "${invitation.title}" back online. ${where}`,
   };
 }

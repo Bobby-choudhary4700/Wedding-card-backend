@@ -5,12 +5,17 @@
  *
  *   pnpm e2e-users promote <name>@e2e.test     make a test account an admin
  *   pnpm e2e-users paid-order <name>@e2e.test  give it a paid order (prints the id)
+ *   pnpm e2e-users published-invitation <name>@e2e.test
+ *                                              a paid order with a live invitation
+ *                                              (prints "<invitation id> <slug>")
  *   pnpm e2e-users cleanup                     delete every test account
  *
  * `paid-order` is a fixture for the receipt pages: the browser tests can't
  * pay through Razorpay. It writes the order directly, with a `WC-TEST-…`
  * receipt number, so it never uses up a real receipt number and doesn't go
  * through OrdersService.fulfil (no invitation is created).
+ * `published-invitation` does the same and adds a published invitation with
+ * the design's sample content, at the link `e2e-<random>`.
  *
  * `cleanup` is what `deleteTestUsers()` in test/utils/test-app.ts does.
  * Refuses to run with NODE_ENV=production.
@@ -45,7 +50,7 @@ async function main(): Promise<void> {
       });
       if (count === 0) throw new Error(`No test account ${address}`);
       console.log(`Promoted ${address} to ADMIN`);
-    } else if (command === 'paid-order') {
+    } else if (command === 'paid-order' || command === 'published-invitation') {
       requireTestAddress();
       const user = await prisma.user.findFirst({
         where: { email: address, deletedAt: null },
@@ -69,8 +74,24 @@ async function main(): Promise<void> {
           paymentMethod: 'UPI',
         },
       });
-      // The browser tests read the id from the last line.
-      console.log(order.id);
+      if (command === 'published-invitation') {
+        const invitation = await prisma.invitation.create({
+          data: {
+            userId: user.id,
+            orderId: order.id,
+            templateId: template.id,
+            slug: `e2e-${id}`,
+            title: 'E2E test invitation',
+            data: template.defaultData ?? {},
+            status: 'PUBLISHED',
+            publishedAt: new Date(),
+          },
+        });
+        console.log(`${invitation.id} ${invitation.slug}`);
+      } else {
+        // The browser tests read the id from the last line.
+        console.log(order.id);
+      }
     } else if (command === 'cleanup') {
       const users = { email: { endsWith: `@${TEST_EMAIL_DOMAIN}` } };
       // Test admins' log entries first: the log refuses to lose an admin's history.
@@ -82,7 +103,7 @@ async function main(): Promise<void> {
       console.log(`Deleted ${count} test account(s)`);
     } else {
       throw new Error(
-        'Usage: pnpm e2e-users promote|paid-order <name>@e2e.test | pnpm e2e-users cleanup',
+        'Usage: pnpm e2e-users promote|paid-order|published-invitation <name>@e2e.test | pnpm e2e-users cleanup',
       );
     }
   } finally {

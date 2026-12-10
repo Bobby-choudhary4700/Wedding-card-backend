@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  GoneException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -8,6 +9,7 @@ import { randomBytes } from 'node:crypto';
 import {
   Prisma,
   type Invitation,
+  type InvitationDisabledReason,
   type Template,
 } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -32,6 +34,16 @@ export interface InvitationSummary {
   /** Where guests open it: https://<slug>.<invite host>/ (live only once published). */
   url: string;
   template: { slug: string; name: string; thumbnailUrl: string | null };
+  /**
+   * Set while the site team has taken the link offline: guests get a
+   * "not available" page, and it can't be published or renamed.
+   */
+  disabled: {
+    at: string;
+    reason: InvitationDisabledReason;
+    /** The admin's note for the owner (reason ADMIN only). */
+    note: string | null;
+  } | null;
 }
 
 export interface InvitationDetail extends InvitationSummary {
@@ -110,6 +122,21 @@ export const RESERVED_SLUGS = new Set([
   'payments',
   'auth',
 ]);
+
+/** A guest opened a link the site team took offline. */
+const invitationGone = () =>
+  new GoneException({
+    code: 'INVITATION_DISABLED',
+    message: 'This invitation has been taken offline',
+  });
+
+/** The owner tried to publish or rename a link the site team took offline. */
+const disabledForOwner = () =>
+  new ConflictException({
+    code: 'INVITATION_DISABLED',
+    message:
+      'The site team has taken this invitation offline, so it can’t be published or renamed. You can still edit it. Contact us if you think this is a mistake.',
+  });
 
 /** Saved content above this size is refused. Real invitations are a few KB. */
 const MAX_DATA_BYTES = 200_000;
@@ -282,7 +309,8 @@ export class InvitationsService {
     id: string,
     slug: string,
   ): Promise<InvitationDetail> {
-    await this.findOwn(userId, id);
+    const current = await this.findOwn(userId, id);
+    if (current.disabledAt) throw disabledForOwner();
     if (!SLUG_PATTERN.test(slug)) {
       throw validationError([
         {
@@ -321,6 +349,7 @@ export class InvitationsService {
     options: { allowIndex?: boolean },
   ): Promise<InvitationDetail> {
     const current = await this.findOwn(userId, id);
+    if (current.disabledAt) throw disabledForOwner();
     const schema = current.template.schema as unknown as TemplateSchema;
     const data = this.validateData(
       userId,
@@ -351,7 +380,10 @@ export class InvitationsService {
     return this.getForUser(userId, id);
   }
 
-  /** A published invitation, for guests. Drafts and unknown links get the same 404. */
+  /**
+   * A published invitation, for guests. Drafts and unknown links get the
+   * same 404; a link the site team took offline gets a 410.
+   */
   async getPublic(slug: string): Promise<PublicInvitation> {
     const row = await this.prisma.invitation.findFirst({
       where: { slug, status: 'PUBLISHED' },
@@ -363,6 +395,7 @@ export class InvitationsService {
         message: 'This invitation does not exist or is not published',
       });
     }
+    if (row.disabledAt) throw invitationGone();
     return {
       slug: row.slug,
       data: row.data as Record<string, unknown>,
@@ -430,6 +463,14 @@ export class InvitationsService {
           ? this.pages.absoluteFileUrl(row.template.thumbnailKey)
           : null,
       },
+      disabled:
+        row.disabledAt && row.disabledReason
+          ? {
+              at: row.disabledAt.toISOString(),
+              reason: row.disabledReason,
+              note: row.disabledNote,
+            }
+          : null,
     };
   }
 

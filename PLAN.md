@@ -176,11 +176,9 @@ Field types for v1: `text`, `textarea`, `date`, `time`, `url`, `color`, `select`
 | `Template` | A design for sale | `slug`, `html` (the page with its manifest), `category`, `priceInPaise`, `schema` + `schemaVersion`, `defaultData`, optional `share` patterns, `isActive`, `sortOrder`, R2 `thumbnailKey`/`previewImageKeys` |
 | `Order` | One purchase attempt | `amountInPaise` copied from the template, `status` (`CREATED`/`PAID`/`REFUNDED`), unique `razorpayOrderId`, `razorpayPaymentId` and `razorpayRefundId`; `refundedAt`, `refundedById`; `receiptNumber` (per financial year, via `ReceiptCounter`) and `paymentMethod` once paid |
 | `AdminAction` | The admin activity log | `adminId` (kept: admins with log entries can't be hard-deleted), `action`, `targetType` + `targetId` (no foreign key, so entries outlive their target), `details` JSON (never secrets) |
-| `Invitation` | A customer's invitation, one per paid order | Unique `orderId` and `slug`, `data` JSON, `status` (`DRAFT`/`PUBLISHED`), `allowIndex`, `publishedAt` |
+| `Invitation` | A customer's invitation, one per paid order | Unique `orderId` and `slug`, `data` JSON, `status` (`DRAFT`/`PUBLISHED`), `allowIndex`, `publishedAt`; `disabledAt`, `disabledReason` (`ADMIN`/`ACCOUNT_SUSPENDED`), `disabledNote` (shown to the owner) and `disabledById` when the site team takes it offline |
 | `Media` | An uploaded photo | Belongs to an invitation (cascade delete), unique storage `key`, `confirmedAt` set once the file arrives |
 | `WebhookEvent` | Razorpay deliveries already processed | Keyed by `X-Razorpay-Event-Id` |
-
-_Phase 10d (planned) adds:_ `Invitation.disabledAt`, `disabledReason`, `disabledNote` and `disabledById`.
 
 _Later: an `Rsvp` table (invitationId, guestName, phone, attending, guestCount, message)._
 
@@ -233,20 +231,19 @@ All routes are prefixed `/v1`. 🔓 = public, 🔒 = logged in, 👑 = admin.
 **Admin** (👑 every route; responses are `no-store`)
 | Method | Path | |
 |---|---|---|
-| GET | `/admin/stats` | Gross, refunded and net revenue; sales per day for 30 days (India time); sales by design; customers (total, new in 30 days and this month, active in 30 days, suspended) and invitation counts |
+| GET | `/admin/stats` | Gross, refunded and net revenue; sales per day for 30 days (India time); sales by design; customers (total, new in 30 days and this month, active in 30 days, suspended); invitations (`total`, `live`, `drafts`, `disabled`) |
 | GET | `/admin/orders?status=&q=&page=` | `status`: `completed` (default: paid + refunded), `paid`, `refunded`, `abandoned`, `all`. `q` matches email, name, order/payment/refund IDs |
 | GET | `/admin/orders/:id` | With customer, design and invitation |
 | POST | `/admin/orders/:id/refund` | Full refund (see §4.3). 409 `ORDER_NOT_REFUNDABLE` unless paid; repeat calls return the refunded order |
 | GET | `/admin/users?status=&sort=&q=&page=`, `/admin/users/:id` | `status`: `all`, `active`, `suspended`, `unverified`, `deleted`, `admins`; `sort`: `joined`, `lastSeen`, `spent`; the list has `counts` per status. Detail: suspension, devices, orders, invitations, the newest log entries |
 | GET | `/admin/users/export.csv?status=&sort=&q=` | Every matching customer as CSV (logged) |
-| POST | `/admin/users/:id/suspend`, `/reactivate`, `/sign-out-everywhere`, `/password-reset`, `/resend-verification` | Suspend takes `{ reason }` (3–500 characters, emailed to them); 409 `CANNOT_SUSPEND_ADMIN`; 400 `CANNOT_TARGET_SELF`; sign-out answers `{ count }` |
+| POST | `/admin/users/:id/suspend`, `/reactivate`, `/sign-out-everywhere`, `/password-reset`, `/resend-verification` | Suspend takes `{ reason, takeLinksOffline? }` (reason 3–500 characters, emailed to them; `takeLinksOffline` default false). Reactivate puts back online only the links the suspension took offline. 409 `CANNOT_SUSPEND_ADMIN`; 400 `CANNOT_TARGET_SELF`; sign-out answers `{ count }` |
 | PATCH | `/admin/users/:id/role` | `{ role }`; 400 `CANNOT_CHANGE_OWN_ROLE`, 409 `LAST_ADMIN`, 409 `ACCOUNT_SUSPENDED` |
 | GET | `/admin/activity?admin=&targetType=&targetId=&page=` | The admin activity log, newest first, with a label for each target |
 | DELETE | `/admin/users/:id` | Deletes invitations, photos, sessions and links, anonymises the user, keeps orders. 409 `CANNOT_DELETE_ADMIN`, 400 `CANNOT_DELETE_SELF` |
-| | _Phase 10d (planned)_ | |
-| GET | `/admin/invitations?status=&q=&template=&page=`, `/admin/invitations/:id` | `status`: `all`, `live`, `draft`, `disabled` |
-| POST | `/admin/invitations/:id/disable`, `/enable` | Disable takes `{ note }`, shown to the owner; the public page then answers 410 |
-| | _10d: suspend also takes `takeLinksOffline`_ | |
+| GET | `/admin/invitations?status=&q=&template=&page=` | `status`: `all`, `live` (published, not offline), `draft`, `disabled`; `q` matches the link (a pasted URL works), title, owner email or name; `template` is a design slug. With `counts` per status and the `designs` list |
+| GET | `/admin/invitations/:id`, `/admin/invitations/:id/preview` | Detail: owner, design, order, who took it offline and why, its log entries. Preview: `{ html }` of the saved content (also for offline links) |
+| POST | `/admin/invitations/:id/disable`, `/enable` | 204. Disable takes `{ note }` (3–500 characters, emailed to the owner); drafts can be disabled too; 409 `ALREADY_DISABLED`. Enable on a link that's online does nothing. Both are logged and email the owner |
 
 **Account** (🔒, the caller's own account only; Phase 10b)
 | Method | Path | |
@@ -267,11 +264,11 @@ All routes are prefixed `/v1`. 🔓 = public, 🔒 = logged in, 👑 = admin.
 | GET | `/invitations/:id` | 🔒 owner |
 | POST | `/invitations/:id/preview` | 🔒 owner. `{ data }` (unsaved, ≤ 200 kB) → `{ html }` for the editor's sandboxed preview |
 | PATCH | `/invitations/:id` | 🔒 owner. `{ title?, data?, baseUpdatedAt? }`; draft validation, own photos only, ≤ 200 kB, 409 `STALE_INVITATION` if `baseUpdatedAt` is outdated |
-| PATCH | `/invitations/:id/slug` | 🔒 owner. Checks the slug is unique and not reserved (409 `SLUG_RESERVED`: `www`, `api`, `admin`, …) |
+| PATCH | `/invitations/:id/slug` | 🔒 owner. Checks the slug is unique and not reserved (409 `SLUG_RESERVED`: `www`, `api`, `admin`, …); 409 `INVITATION_DISABLED` while taken offline |
 | GET | `/invitations/slug-available?slug=` | 🔒 `{ slug, available, reason? }`; your own current link counts as available |
-| POST | `/invitations/:id/publish`, `/unpublish` | 🔒 owner |
-| GET | `/public/invitations/:slug` | 🔓 published only (JSON, for the OG image) |
-| GET | `/public/invitations/:slug/page` | 🔓 the published invitation as HTML, with its sandbox CSP and share tags |
+| POST | `/invitations/:id/publish`, `/unpublish` | 🔒 owner. Publish: 409 `INVITATION_DISABLED` while taken offline. Invitations carry `disabled` (`{ at, reason, note }`, or null) |
+| GET | `/public/invitations/:slug` | 🔓 published only (JSON, for the OG image); 410 `INVITATION_DISABLED` if taken offline |
+| GET | `/public/invitations/:slug/page` | 🔓 the published invitation as HTML, with its sandbox CSP and share tags; 410 `INVITATION_DISABLED` if taken offline |
 
 **Media**
 | Method | Path | |
@@ -306,8 +303,7 @@ Every state-changing request whose `Origin` header isn't `FRONTEND_URL` gets 403
 | `/dashboard/orders/[id]` | Dynamic, noindex | Printable receipt ("Download PDF" = the print dialog) |
 | `/dashboard/account` | Dynamic, noindex | Profile (name, phone, email change) |
 | `/dashboard/account/security` | Dynamic, noindex | Password, signed-in devices, delete account |
-| `/admin/invitations[/id]` | Dynamic, noindex | _Phase 10d:_ every invitation link (enable/disable) |
-| `/admin`, `/admin/orders[/id]`, `/admin/users[/id]`, `/admin/templates[/id]`, `/admin/activity` | Dynamic, noindex | Admin dashboard (404 for non-admins): overview, orders and refunds, customers (filters, CSV, account actions), designs, the activity log |
+| `/admin`, `/admin/orders[/id]`, `/admin/users[/id]`, `/admin/templates[/id]`, `/admin/invitations[/id]`, `/admin/activity` | Dynamic, noindex | Admin dashboard (404 for non-admins): overview, orders and refunds, customers (filters, CSV, account actions), designs, invitation links (take offline / put back online), the activity log |
 | `https://<slug>.<invite host>/` | Route handler (`app/invite-page/[slug]`, via `proxy.ts`), noindex default | The published invitation, streamed from the API |
 | `/i/[slug]` | Redirect | Old links redirect to the subdomain |
 | `/invite-og/[slug]` | Route handler | The share picture (og:image) of a published invitation |
@@ -536,7 +532,7 @@ Each phase ends with something working that can be demoed. Tick tasks off as the
 
 **Deploying:** the invite host needs a wildcard DNS record and a wildcard domain on Vercel (`*.xyz.com`, which needs Vercel's nameservers). Locally, `http://<slug>.localhost:3000` works without any setup in Chrome, Edge and Firefox.
 
-### Phase 10 — Account area, navigation and user management (planned 2026-12-10)
+### Phase 10 — Account area, navigation and user management ✅ (planned 2026-12-10, done 2026-12-11)
 
 **Why:** the owner tested the site on 2026-12-10 and found:
 1. **A bug:** after one user signed out and another signed in, the new user's dashboard showed the sign-out button stuck on "Signing out…".
@@ -636,7 +632,7 @@ The dashboard gets its own tab bar (`DashboardNav`, built like `AdminNav`): **In
 > - **Privacy Policy:** besides the phone number and the devices list, it no longer says we "never receive" card details. Receipts store the card network and last four digits (or the bank's name), so it now says we never *store* full card numbers, UPI IDs or bank account details.
 > - **Playwright** (13 tests): a fourth test account (`account`) is used by `e2e/account.spec.ts`, because it changes its password. The receipt test gets a paid order from `pnpm e2e-users paid-order <email>` (a fixture with a `WC-TEST-…` number that skips Razorpay and the real counter). Account deletion is only tested up to the confirmation dialog in the browser, and end to end in the backend.
 
-#### 10c — Admin: activity log and customer management
+#### 10c — Admin: activity log and customer management ✅ (2026-12-11)
 **Activity log first,** so every new admin action is recorded from the start.
 - [x] **The log itself:**
   - migration: `AdminAction` (`adminId`, `action`, `targetType`, `targetId`, `details` JSON, `createdAt`; indexes on target and time);
@@ -694,29 +690,41 @@ The dashboard gets its own tab bar (`DashboardNav`, built like `AdminNav`): **In
 > - **Privacy Policy:** now lists the last-seen date and records of staff actions on an account (with how long they're kept). **Terms §9** says what suspension means (sign-in blocked, nothing deleted, reason emailed) and that customers can delete their account themselves.
 > - **Tests:** backend 145 unit and 143 e2e (`test/admin-users.e2e-spec.ts`, 15 tests). Playwright 16: `e2e/admin-users.spec.ts` suspends and reactivates a fifth test account (`suspendee`) through the admin UI, checks the customer is signed out and refused, the filters and the activity log. Tests that delete an account must remove the anonymised row by id afterwards: its email is no longer `@e2e.test`, so the cleanup can't find it.
 
-#### 10d — Admin: invitation links
-- [ ] **Moved from 10c:** `POST /admin/users/:id/suspend` takes `{ reason, takeLinksOffline }` (disables their live links with reason `ACCOUNT_SUSPENDED`), the suspend dialog gets a "take their links offline too" checkbox, and reactivating re-enables only the links that the suspension disabled (e2e test included). Update Terms §9 ("nothing in it is deleted" stays true; say links may be taken offline)
-- [ ] Migration: `Invitation.disabledAt`, `disabledReason` (`ADMIN` | `ACCOUNT_SUSPENDED`), `disabledNote` (shown to the owner), `disabledById`
-- [ ] **A disabled link:**
+#### 10d — Admin: invitation links ✅ (2026-12-11)
+- [x] **Moved from 10c:** `POST /admin/users/:id/suspend` takes `{ reason, takeLinksOffline }` (disables their live links with reason `ACCOUNT_SUSPENDED`), the suspend dialog gets a "take their links offline too" checkbox, and reactivating re-enables only the links that the suspension disabled (e2e test included). Update Terms §9 ("nothing in it is deleted" stays true; say links may be taken offline)
+- [x] Migration: `Invitation.disabledAt`, `disabledReason` (`ADMIN` | `ACCOUNT_SUSPENDED`), `disabledNote` (shown to the owner), `disabledById`
+- [x] **A disabled link:**
   - the public page answers **410** with a guest-facing "This invitation isn't available" page (`noindex`), not the 404 page;
   - the share picture (`/invite-og/<slug>`) is a 404;
   - the owner can still edit their content, but can't publish or change the link until it's re-enabled (409 `INVITATION_DISABLED`);
-  - the dashboard card and the editor show a "Disabled by the site team" banner with the note.
-- [ ] `GET /admin/invitations?status=&q=&template=&page=`:
+  - the dashboard card and the editor show a "Taken offline by the site team" banner with the note.
+- [x] `GET /admin/invitations?status=&q=&template=&page=`:
   - `status` = `all` | `live` (published and not disabled) | `draft` | `disabled`;
   - `q` matches link, title and owner email/name.
-- [ ] `GET /admin/invitations/:id`
-- [ ] `POST /admin/invitations/:id/disable` `{ note }` and `POST /admin/invitations/:id/enable`. Both write an `AdminAction` and email the owner
-- [ ] **Frontend `/admin/invitations`** (new **Links** tab):
-  - filters All · Live · Draft · Disabled, with counts;
+- [x] `GET /admin/invitations/:id`
+- [x] `POST /admin/invitations/:id/disable` `{ note }` and `POST /admin/invitations/:id/enable`. Both write an `AdminAction` and email the owner
+- [x] **Frontend `/admin/invitations`** (new **Links** tab):
+  - filters All · Live · Draft · Offline, with counts;
   - search, filter by design;
   - columns: link (opens the subdomain in a new tab), title, design, owner (links to the customer), status, published, last edited;
-  - row actions: Open, Copy link, Disable (dialog with a required note), Enable.
-- [ ] **Frontend `/admin/invitations/[id]`:** details, a preview of the live page (sandboxed, as everywhere), the order it came from, and its log entries
-- [ ] Overview tiles: live links, drafts, disabled
-- [ ] **Tests:**
+  - row actions: Open, Copy link, Take offline (dialog with a required note), Put back online.
+- [x] **Frontend `/admin/invitations/[id]`:** details, a preview of the live page (sandboxed, as everywhere), the order it came from, and its log entries
+- [x] Overview tiles: live links, drafts, disabled
+- [x] **Tests:**
   - e2e: a disabled page answers 410, publish and slug changes are refused while disabled, re-enabling restores the page, filters and search, role gating;
   - Playwright: disable a link from the admin and see the guest page.
+
+> **Notes (10d):**
+> - **The UI says "offline", the API says "disabled".** Admins "Take offline" and "Put back online"; owners and guests never see the word "disabled".
+> - **`AdminInvitationsService`** (`src/modules/admin/admin-invitations.service.ts`) holds the list, detail, preview, disable and enable. The list search takes a pasted invitation URL too (`slugFromSearch()` strips the scheme and keeps the first label of the host).
+> - **Who can put a link back online:** reactivating an account restores only links with reason `ACCOUNT_SUSPENDED`. If an admin takes offline a link that's already offline because of a suspension, the reason becomes `ADMIN`, so reactivating the account leaves it offline. Taking an `ADMIN`-offline link offline again is 409 `ALREADY_DISABLED`; putting an online link back online does nothing (204, no log entry). Drafts can be taken offline too, which stops them being published.
+> - **Guests:** the page and the JSON answer 410 `INVITATION_DISABLED`; the frontend's invitation route shows "This invitation isn't available" (410, `noindex`); `/invite-og/<slug>` is a 404. The admin preview still renders the saved content.
+> - **Emails:** taking a link offline (with the note and a dashboard link) and putting it back online (with the link if it's live, or "you can publish it again"). The suspension and reactivation emails say how many links went offline or came back. No email when the owner's account is deleted.
+> - **Counts:** "live" everywhere (overview tiles, customer list, customer detail) now means published **and** not offline. `GET /admin/stats` → `invitations: { total, live, drafts, disabled }` (it used to have `published`).
+> - **Privacy:** deleting an account clears the `details` of its `user.suspend` entries and of every log entry about its invitations (the notes), like the suspension reason in 10c. The Privacy Policy now mentions staff actions on invitations and that these reasons are deleted with the account; Terms §9 says links can be taken offline (nothing deleted, the owner is told why and can still edit).
+> - **Fixture:** `pnpm e2e-users published-invitation <email>` (backend) creates a paid order and a published invitation (`e2e-<hex>`, "E2E test invitation") and prints `<id> <slug>`; `e2e/admin-links.spec.ts` uses it.
+> - **Phone layout:** the admin has six tabs, so on phones Overview reads "Home" (with "Users" and "Log") to fit at 360 px.
+> - **Tests:** backend 145 unit and 151 e2e (`test/admin-invitations.e2e-spec.ts`, 9 tests; the receipt check in `orders.e2e-spec.ts` now waits for the email instead of a fixed 300 ms, which was flaky on a busy machine). Playwright 18 (`e2e/admin-links.spec.ts`: take a link offline from the list, guest 410, the owner's notice, the log; then put it back online).
 
 #### Decisions taken for Phase 10 (the owner can change them before the step is built)
 - **Suspending someone doesn't take their invitation offline by default.** Their guests are probably not the problem. The suspend dialog has a "take their links offline too" checkbox, and links can also be disabled one by one.
@@ -729,8 +737,8 @@ The dashboard gets its own tab bar (`DashboardNav`, built like `AdminNav`): **In
 
 ## 10. Testing strategy
 
-- **Backend (done):** unit tests (145 after Phase 10c) for auth, signatures, `schemaToZod`, the template engine (escaping, static checks, CSP), logging and more; e2e tests (143 after Phase 10c, Vitest + Supertest against the local database) for auth, templates, orders and webhooks, the editor and uploads, publishing, hardening, the admin API, and HTML designs (admin flow, rendered pages and their CSP, previews, reserved links, the Origin check), the account area and admin customer management.
-- **Frontend:** Playwright (`e2e/`, 16 tests after Phase 10c) covers sign-in and account switching, the header, the account area and receipts, and admin suspend/reactivate. Still to do: component tests for the form generator, and the main path: browse → buy → (Razorpay stubbed or test mode) → edit → publish.
+- **Backend (done):** unit tests (145 after Phase 10d) for auth, signatures, `schemaToZod`, the template engine (escaping, static checks, CSP), logging and more; e2e tests (151 after Phase 10d, Vitest + Supertest against the local database) for auth, templates, orders and webhooks, the editor and uploads, publishing, hardening, the admin API, and HTML designs (admin flow, rendered pages and their CSP, previews, reserved links, the Origin check), the account area, admin customer management and invitation links.
+- **Frontend:** Playwright (`e2e/`, 18 tests after Phase 10d) covers sign-in and account switching, the header, the account area and receipts, admin suspend/reactivate, and taking a link offline and back online. Still to do: component tests for the form generator, and the main path: browse → buy → (Razorpay stubbed or test mode) → edit → publish.
 - Use Razorpay **test mode** keys everywhere until launch.
 
 ## 11. Risks & notes
@@ -744,7 +752,7 @@ The dashboard gets its own tab bar (`DashboardNav`, built like `AdminNav`): **In
 
 ## 12. What's next
 
-Phases 0–9 are built. **Next is Phase 10** (§9): bug fixes and navigation, then the customer account area, then admin customer management and invitation links. The remaining work, in order (details in HANDOFF.md §5–§8):
+Phases 0–10 are built (Phase 10: bug fixes and navigation, the customer account area, admin customer management and invitation links). The remaining work, in order (details in HANDOFF.md §5–§8):
 
 **Owner's steps**
 - [ ] Approve merging the phase branches into `main` (the Phase 9 branch is pushed; Render deploys from `main`)
@@ -758,7 +766,7 @@ Phases 0–9 are built. **Next is Phase 10** (§9): bug fixes and navigation, th
 - [x] **Phase 10a** (2026-12-10): fix the "Signing out…" bug and the other stale pending states; header with the current section highlighted; account menu; Playwright set up with the first regression tests
 - [x] **Phase 10b** (2026-12-10): customer account area: profile, email and password change, signed-in devices, self-service deletion, orders and printable receipts
 - [x] **Phase 10c** (2026-12-11): admin activity log, then customer management: active/suspended/unverified/deleted filters, suspend and reactivate, sign out everywhere, password-reset email, role changes, CSV export
-- [ ] **Phase 10d:** admin invitation links: every link with live/draft/disabled filters, disable and enable (guest page answers 410), owner notified
+- [x] **Phase 10d** (2026-12-11): admin invitation links: every link with live/draft/offline filters, take offline and put back online (guest page answers 410), owner notified; suspension can take a customer's links offline too
 - [ ] Fix the dev-only instant-navigation/prerender warnings on `/`, `/templates/[slug]`, `/templates/category/[category]` and `/templates/royal-marigold/preview` (HANDOFF.md §6)
 - [ ] Frontend tests: Playwright smoke test of the main path (browse → buy → edit → publish); component tests for the form generator
 - [ ] Optional, if wanted: RSVP form and list, more designs, partial refunds, guest page-view counts (needs a Privacy Policy change)

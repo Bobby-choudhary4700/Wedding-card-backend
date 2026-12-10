@@ -7,6 +7,8 @@ import {
   accountSuspendedEmail,
   emailChangedNoticeEmail,
   emailChangeEmail,
+  invitationDisabledEmail,
+  invitationEnabledEmail,
   orderConfirmationEmail,
   passwordChangedEmail,
   refundNoticeEmail,
@@ -101,15 +103,52 @@ export class MailService implements OnModuleInit {
     to: string,
     name: string,
     reason: string,
+    linksTakenOffline = 0,
   ): Promise<void> {
-    return this.send({ to, ...accountSuspendedEmail(name, reason) });
-  }
-
-  sendAccountReactivated(to: string, name: string): Promise<void> {
     return this.send({
       to,
-      ...accountReactivatedEmail(name, `${this.frontendUrl}/login`),
+      ...accountSuspendedEmail(name, reason, linksTakenOffline),
     });
+  }
+
+  sendAccountReactivated(
+    to: string,
+    name: string,
+    linksRestored = 0,
+  ): Promise<void> {
+    return this.send({
+      to,
+      ...accountReactivatedEmail(
+        name,
+        `${this.frontendUrl}/login`,
+        linksRestored,
+      ),
+    });
+  }
+
+  sendInvitationDisabled(
+    to: string,
+    name: string,
+    invitation: { title: string; url: string },
+    note: string,
+  ): Promise<void> {
+    return this.send({
+      to,
+      ...invitationDisabledEmail(
+        name,
+        invitation,
+        note,
+        `${this.frontendUrl}/dashboard`,
+      ),
+    });
+  }
+
+  sendInvitationEnabled(
+    to: string,
+    name: string,
+    invitation: { title: string; url: string; live: boolean },
+  ): Promise<void> {
+    return this.send({ to, ...invitationEnabledEmail(name, invitation) });
   }
 
   sendRefundNotice(

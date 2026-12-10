@@ -74,8 +74,33 @@ export const suspendUserSchema = z.strictObject({
     .trim()
     .min(3, 'Give a reason (the customer sees it)')
     .max(500),
+  /** Also disable their live links (reason ACCOUNT_SUSPENDED). */
+  takeLinksOffline: z.boolean().default(false),
 });
 export type SuspendUserInput = z.infer<typeof suspendUserSchema>;
+
+/**
+ * `live`: published and not disabled (guests can open it). `draft`: not
+ * published and not disabled. `disabled`: taken offline by the site team.
+ */
+export const INVITATION_FILTERS = ['all', 'live', 'draft', 'disabled'] as const;
+export type InvitationFilter = (typeof INVITATION_FILTERS)[number];
+
+export const listInvitationsQuerySchema = z.object({
+  status: z.enum(INVITATION_FILTERS).default('all'),
+  /** Matches the link (a full URL works too), the title, and the owner. */
+  q: search,
+  /** A design's slug. */
+  template: templateSlugSchema.optional(),
+  page,
+  pageSize,
+});
+export type ListInvitationsQuery = z.infer<typeof listInvitationsQuerySchema>;
+
+export const disableInvitationSchema = z.strictObject({
+  /** Emailed to the owner and shown on their dashboard. */
+  note: z.string().trim().min(3, 'Tell the owner why (they see this)').max(500),
+});
 
 export const changeRoleSchema = z.strictObject({
   role: z.enum(['USER', 'ADMIN']),

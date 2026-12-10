@@ -6,6 +6,7 @@ import { TemplatesModule } from '../templates/templates.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { AdminAccountsService } from './admin-accounts.service.js';
 import { AdminCatalogService } from './admin-catalog.service.js';
+import { AdminInvitationsService } from './admin-invitations.service.js';
 import { AdminQueriesService } from './admin-queries.service.js';
 import { AdminTemplatesService } from './admin-templates.service.js';
 import { AdminController } from './admin.controller.js';
@@ -28,6 +29,7 @@ import { AdminController } from './admin.controller.js';
     AdminCatalogService,
     AdminAccountsService,
     AdminTemplatesService,
+    AdminInvitationsService,
   ],
 })
 export class AdminModule {}

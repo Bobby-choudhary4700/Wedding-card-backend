@@ -265,10 +265,14 @@ describe('Orders & payments (e2e)', () => {
         invitationId: res.body.invitationId,
       });
 
-      // The receipt is sent asynchronously; give it a moment.
-      await new Promise((r) => setTimeout(r, 300));
-      expect(t.mail.sent.at(-1)?.subject).toMatch(
-        /Payment received: your E2E Order Design invitation/,
+      // The receipt is sent asynchronously: wait for it rather than for a
+      // fixed delay, which was flaky on a busy machine.
+      await vi.waitFor(
+        () =>
+          expect(t.mail.sent.at(-1)?.subject).toMatch(
+            /Payment received: your E2E Order Design invitation/,
+          ),
+        { timeout: 3000, interval: 50 },
       );
     });
 

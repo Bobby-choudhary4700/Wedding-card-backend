@@ -33,6 +33,11 @@ import type { Paginated } from '../templates/templates.service.js';
 import { AdminAccountsService } from './admin-accounts.service.js';
 import { AdminCatalogService } from './admin-catalog.service.js';
 import {
+  AdminInvitationsService,
+  type AdminInvitationDetail,
+  type AdminInvitationList,
+} from './admin-invitations.service.js';
+import {
   AdminTemplatesService,
   type AdminTemplateDetail,
   type TemplateCheckResult,
@@ -49,7 +54,9 @@ import {
   activityQuerySchema,
   adminIdParamSchema,
   changeRoleSchema,
+  disableInvitationSchema,
   exportUsersQuerySchema,
+  listInvitationsQuerySchema,
   suspendUserSchema,
   assetNameParamSchema,
   checkTemplateSchema,
@@ -65,6 +72,7 @@ import {
   type ListOrdersQuery,
   type ActivityQuery,
   type ExportUsersQuery,
+  type ListInvitationsQuery,
   type ListUsersQuery,
   type SuspendUserInput,
   type UpdateTemplateInput,
@@ -87,6 +95,7 @@ export class AdminController {
     private readonly templates: AdminTemplatesService,
     private readonly assets: TemplateAssetsService,
     private readonly audit: AdminAuditService,
+    private readonly invitations: AdminInvitationsService,
   ) {}
 
   @Get('stats')
@@ -236,7 +245,12 @@ export class AdminController {
     @Param('id', { schema: adminIdParamSchema }) id: string,
     @Body({ schema: suspendUserSchema }) body: SuspendUserInput,
   ): Promise<void> {
-    return this.accounts.suspend(id, body.reason, admin.id);
+    return this.accounts.suspend(
+      id,
+      body.reason,
+      admin.id,
+      body.takeLinksOffline,
+    );
   }
 
   @Post('users/:id/reactivate')
@@ -286,6 +300,53 @@ export class AdminController {
     @Body({ schema: changeRoleSchema }) body: { role: 'USER' | 'ADMIN' },
   ): Promise<void> {
     return this.accounts.changeRole(id, body.role, admin.id);
+  }
+
+  // ── Invitation links ───────────────────────────────────────────────
+
+  @Get('invitations')
+  @Header('Cache-Control', 'no-store')
+  listInvitations(
+    @Query({ schema: listInvitationsQuerySchema }) query: ListInvitationsQuery,
+  ): Promise<AdminInvitationList> {
+    return this.invitations.list(query);
+  }
+
+  @Get('invitations/:id')
+  @Header('Cache-Control', 'no-store')
+  getInvitation(
+    @Param('id', { schema: adminIdParamSchema }) id: string,
+  ): Promise<AdminInvitationDetail> {
+    return this.invitations.get(id);
+  }
+
+  /** The page as last saved (any status), for a sandboxed srcdoc preview. */
+  @Get('invitations/:id/preview')
+  @Header('Cache-Control', 'no-store')
+  previewInvitation(
+    @Param('id', { schema: adminIdParamSchema }) id: string,
+  ): Promise<{ html: string }> {
+    return this.invitations.preview(id);
+  }
+
+  /** Guests then get a "not available" page (410); the owner is emailed the note. */
+  @Post('invitations/:id/disable')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  disableInvitation(
+    @CurrentUser() admin: AuthUser,
+    @Param('id', { schema: adminIdParamSchema }) id: string,
+    @Body({ schema: disableInvitationSchema }) body: { note: string },
+  ): Promise<void> {
+    return this.invitations.disable(id, body.note, admin.id);
+  }
+
+  @Post('invitations/:id/enable')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  enableInvitation(
+    @CurrentUser() admin: AuthUser,
+    @Param('id', { schema: adminIdParamSchema }) id: string,
+  ): Promise<void> {
+    return this.invitations.enable(id, admin.id);
   }
 
   // ── Designs ────────────────────────────────────────────────────────

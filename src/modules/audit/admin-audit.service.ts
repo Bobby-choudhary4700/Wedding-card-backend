@@ -19,7 +19,9 @@ export type AdminActionType =
   | 'template.replace_html'
   | 'template.delete'
   | 'template.asset_upload'
-  | 'template.asset_delete';
+  | 'template.asset_delete'
+  | 'invitation.disable'
+  | 'invitation.enable';
 
 export type AdminTargetType =
   'USER' | 'ORDER' | 'TEMPLATE' | 'INVITATION' | 'USER_LIST';

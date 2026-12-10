@@ -55,13 +55,16 @@ export class AdminAccountsService {
 
   /**
    * Signs the customer out everywhere and stops them signing in. Their
-   * invitations stay online (PLAN.md Phase 10 decisions). Suspending an
-   * already-suspended account changes nothing.
+   * invitations stay online unless `takeLinksOffline` is set (PLAN.md
+   * Phase 10 decisions); then their live links are disabled with reason
+   * ACCOUNT_SUSPENDED, and reactivating brings back only those. Suspending
+   * an already-suspended account changes nothing.
    */
   async suspend(
     userId: string,
     reason: string,
     adminId: string,
+    takeLinksOffline = false,
   ): Promise<void> {
     const user = await this.loadTarget(userId, adminId);
     if (user.role === 'ADMIN') {
@@ -72,62 +75,105 @@ export class AdminAccountsService {
     }
     if (user.suspendedAt) return;
 
-    const changed = await this.prisma.$transaction(async (tx) => {
+    const now = new Date();
+    const linksTakenOffline = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.user.updateMany({
         where: { id: userId, suspendedAt: null, deletedAt: null },
         data: {
-          suspendedAt: new Date(),
+          suspendedAt: now,
           suspendedReason: reason,
           suspendedById: adminId,
         },
       });
-      if (count === 0) return false; // suspended or deleted meanwhile
+      if (count === 0) return null; // suspended or deleted meanwhile
       await tx.session.deleteMany({ where: { userId } });
+      let links = 0;
+      if (takeLinksOffline) {
+        // Only live links: drafts aren't public, and links an admin already
+        // disabled keep their own reason (reactivation won't bring them back).
+        ({ count: links } = await tx.invitation.updateMany({
+          where: { userId, status: 'PUBLISHED', disabledAt: null },
+          data: {
+            disabledAt: now,
+            disabledReason: 'ACCOUNT_SUSPENDED',
+            disabledNote: null,
+            disabledById: adminId,
+          },
+        }));
+      }
       await this.audit.record(
         {
           adminId,
           action: 'user.suspend',
           targetType: 'USER',
           targetId: userId,
-          details: { reason },
+          details: {
+            reason,
+            ...(takeLinksOffline && { linksTakenOffline: links }),
+          },
         },
         tx,
       );
-      return true;
+      return links;
     });
-    if (!changed) return;
+    if (linksTakenOffline === null) return;
 
     this.sessionCheck.forgetUser(userId);
-    this.logger.log('Account suspended', { userId, adminId });
-    await this.mail.sendAccountSuspended(user.email, user.name, reason);
+    this.logger.log('Account suspended', {
+      userId,
+      adminId,
+      linksTakenOffline,
+    });
+    await this.mail.sendAccountSuspended(
+      user.email,
+      user.name,
+      reason,
+      linksTakenOffline,
+    );
   }
 
   async reactivate(userId: string, adminId: string): Promise<void> {
     const user = await this.loadTarget(userId, adminId);
     if (!user.suspendedAt) return;
 
-    const changed = await this.prisma.$transaction(async (tx) => {
+    const linksRestored = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.user.updateMany({
         where: { id: userId, suspendedAt: { not: null } },
         data: { suspendedAt: null, suspendedReason: null, suspendedById: null },
       });
-      if (count === 0) return false;
+      if (count === 0) return null;
+      // Only the links the suspension took down; ones an admin disabled
+      // separately stay offline.
+      const { count: links } = await tx.invitation.updateMany({
+        where: { userId, disabledReason: 'ACCOUNT_SUSPENDED' },
+        data: {
+          disabledAt: null,
+          disabledReason: null,
+          disabledNote: null,
+          disabledById: null,
+        },
+      });
       await this.audit.record(
         {
           adminId,
           action: 'user.reactivate',
           targetType: 'USER',
           targetId: userId,
+          ...(links > 0 && { details: { linksRestored: links } }),
         },
         tx,
       );
-      return true;
+      return links;
     });
-    if (!changed) return;
+    if (linksRestored === null) return;
 
     this.sessionCheck.forgetUser(userId);
-    this.logger.log('Account reactivated', { userId, adminId });
-    await this.mail.sendAccountReactivated(user.email, user.name);
+    this.logger.log('Account reactivated', { userId, adminId, linksRestored });
+    await this.mail.sendAccountReactivated(
+      user.email,
+      user.name,
+      linksRestored,
+    );
   }
 
   /** Signs out every device; the customer can sign in again. */

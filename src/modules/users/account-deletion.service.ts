@@ -44,15 +44,27 @@ export class AccountDeletionService {
         where: { userId },
         select: { key: true },
       });
+      const invitationIds = (
+        await tx.invitation.findMany({
+          where: { userId },
+          select: { id: true },
+        })
+      ).map((i) => i.id);
       await tx.media.deleteMany({ where: { userId } });
       await tx.invitation.deleteMany({ where: { userId } });
       await tx.session.deleteMany({ where: { userId } });
       await tx.verificationToken.deleteMany({ where: { userId } });
-      // The activity log keeps who did what and when, against an id that no
-      // longer names anyone; suspension reasons are free text about the
-      // person, so they go too (Privacy Policy §5).
+      // The activity log keeps who did what and when, against ids that no
+      // longer name anyone; suspension reasons and notes about their links
+      // are free text about the person, so they go too (Privacy Policy §5).
       await tx.adminAction.updateMany({
-        where: { targetType: 'USER', targetId: userId, action: 'user.suspend' },
+        where: {
+          OR: [
+            { targetType: 'USER', targetId: userId, action: 'user.suspend' },
+            // Notes to the owner when a link was disabled.
+            { targetType: 'INVITATION', targetId: { in: invitationIds } },
+          ],
+        },
         data: { details: Prisma.DbNull },
       });
       if (by !== 'self') {

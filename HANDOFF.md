@@ -10,7 +10,7 @@ _Last updated: 2026-12-11. Update this file at the end of every working session.
 
 ## 1. Where things stand
 
-Build phases 0 to 9 (PLAN.md §9) are **done in code, tested, and committed**. Phase 9 (HTML designs managed by admins, invitations on subdomains) is the latest. Branch `phase-9-html-templates`, which contains every phase, is **pushed to GitHub** in both repos (last push 2026-12-07, which added two starter designs, Saffron Ghat and Starlit Mandir, and the Razorpay test-mode results). **`main` on GitHub is still only "Initial commit"**, and the site has not been deployed.
+Build phases 0 to 10 (PLAN.md §9) are **done in code, tested, and committed**. Phase 10 (bug fixes, the customer account area, admin customer management and invitation links) is the latest; Phase 9 added HTML designs managed by admins and invitations on subdomains. Branch `phase-9-html-templates`, which contains every phase, is **pushed to GitHub** in both repos (last push 2026-12-07, which added two starter designs, Saffron Ghat and Starlit Mandir, and the Razorpay test-mode results). **`main` on GitHub is still only "Initial commit"**, and the site has not been deployed.
 
 What works end to end locally:
 - **The public site:** home page, catalog and design pages, with SEO and legal pages.
@@ -18,12 +18,12 @@ What works end to end locally:
 - **Buying:** Razorpay checkout (offline in the e2e tests). Tried for real in Razorpay **test mode** on 2026-12-07: success and failure both work; refunds are refused by Razorpay (§5).
 - **The editor:** live preview and photo uploads.
 - **Publishing:** to `https://<slug>.<site>/` (locally `http://<slug>.localhost:3000`).
-- **The admin dashboard:** revenue, orders and refunds, customers (filters, CSV export, suspend/reactivate, sign out everywhere, password-reset and confirmation emails, role changes, deletion), catalog editing, (Phase 9) adding designs as HTML pages with their files, and (10c) an activity log of every admin change.
+- **The admin dashboard:** revenue, orders and refunds, customers (filters, CSV export, suspend/reactivate, sign out everywhere, password-reset and confirmation emails, role changes, deletion), catalog editing, (Phase 9) adding designs as HTML pages with their files, (10c) an activity log of every admin change, and (10d) every invitation link, which can be taken offline and put back online.
 - **Hardening:** error and 404 pages, structured logs, scheduled cleanup, and a Render/Vercel deployment setup.
 
 What's blocked on the owner (not on code) is in §5.
 
-**Phase 10 (planned 2026-12-10; 10a and 10b done the same day, 10c on 2026-12-11).** The owner tested the site and found:
+**Phase 10 (planned 2026-12-10; 10a and 10b done the same day, 10c and 10d on 2026-12-11).** The owner tested the site and found:
 - a sign-out bug: the next user's dashboard showed "Signing out…";
 - no profile or billing area for customers;
 - no highlight on the current header link;
@@ -40,24 +40,32 @@ PLAN.md §9 "Phase 10" has the full plan in four steps, 10a → 10d, with the ca
 - orders with totals, and printable receipts with numbers per financial year (`WC-2026-27-000001`) and the payment method;
 - the Privacy Policy is updated.
 
-**10c is done:** the admin activity log and customer management. Committed on branch `phase-10c-admin-users` in both repos, **not pushed yet**:
+**10c is done:** the admin activity log and customer management. On branch `phase-10c-admin-users` in both repos (pushed):
 - an **Activity** tab: every admin change (refunds, deletions, design edits and uploads, and all the new account actions), filterable by kind, admin and target;
 - the customer list: filters All · Active · Suspended · Email not confirmed · Deleted · Admins with counts, sort (newest, last seen, most spent), spending and live links per customer, CSV export;
 - the customer page: suspension banner, signed-in devices, the customer's log entries, and an actions panel (suspend with a reason they're emailed, reactivate, sign out everywhere, password-reset email, resend confirmation, make/remove admin);
 - suspended accounts can't sign in (the login page explains why), and every request now checks the session and role in the database (cached 30 s), so suspension, deletion and role changes apply within 30 s;
 - Terms §9 and the Privacy Policy are updated.
 
-Taking a suspended customer's links offline moved to 10d (it needs 10d's migration). **Next is 10d**, admin invitation links.
+**10d is done:** admin invitation links. Committed on branch `phase-10d-admin-links` in both repos, **not pushed yet**:
+- a **Links** tab: every invitation link with filters All · Live · Draft · Offline (with counts), search (a pasted invitation URL works), a design filter, and Open / Copy link / Take offline / Put back online on each row;
+- a page per link: details, the order, who took it offline and the note, a sandboxed preview of the saved content, and its log entries;
+- taking a link offline needs a note for the owner, who is emailed; guests get a 410 "This invitation isn't available" page and the share picture is a 404; the owner sees a "Taken offline by the site team" notice with the note on the dashboard and in the editor, can still edit, but can't publish or change the link;
+- suspending a customer can take their live links offline too (a checkbox), and reactivating puts back only those links;
+- overview tiles for links (all, live, drafts, offline); "live" counts everywhere now leave out offline links;
+- Terms §9 and the Privacy Policy are updated.
+
+**Phase 10 is complete.** Next: the owner's steps in §5 (merging into `main`, Razorpay, R2, SMTP, deploying), then the engineering list in PLAN.md §12.
 
 ## 2. Git state (both repos)
 
 | | Backend (`Wedding-card-backend`) | Frontend (`Wedding-Card`) |
 |---|---|---|
-| Current branch | `phase-10c-admin-users` (from `phase-10b-account`) | `phase-10c-admin-users` (from `phase-10b-account`) |
+| Current branch | `phase-10d-admin-links` (from `phase-10c-admin-users`) | `phase-10d-admin-links` (from `phase-10c-admin-users`) |
 | Phase 9 commit | `d8904b5` Phase 9: HTML designs managed by admins… | `822c428` Phase 9: admin design workbench… |
-| Latest commit (2026-12-11) | "Phase 10c: admin activity log, suspension and customer management API" | "Phase 10c: admin customer management and activity log" |
+| Latest commit (2026-12-11) | "Phase 10d: admin invitation links API, taking links offline" | "Phase 10d: admin invitation links and offline notices" |
 | `main` on GitHub | Only "Initial commit" | Only "Initial commit" |
-| Pushed? | `phase-9-html-templates`, `phase-10a-nav-fixes`, `phase-10b-account`; **`phase-10c-admin-users` not yet** | `phase-9-html-templates`, `phase-10a-nav-fixes`, `phase-10b-account`; **`phase-10c-admin-users` not yet** |
+| Pushed? | `phase-9-html-templates`, `phase-10a-nav-fixes`, `phase-10b-account`, `phase-10c-admin-users`; **`phase-10d-admin-links` not yet** | `phase-9-html-templates`, `phase-10a-nav-fixes`, `phase-10b-account`, `phase-10c-admin-users`; **`phase-10d-admin-links` not yet** |
 
 - **Branches:** there is one branch per phase (`phase-0-setup` … `phase-8-admin`, then `phase-9-html-templates`), and each starts from the previous one. Phase 10 continues this with one branch per step (`phase-10a-nav-fixes`, …). On GitHub: the Phase 9 branch (all earlier phases) and the newest Phase 10 branch.
 - **Pending decision:** merging into `main`. The owner asked to push the work (done, as the Phase 9 branch) but hasn't said to merge into `main`. The Render Blueprint deploys from `main`, so this must happen before deploying. Don't merge or push to `main` without an explicit yes.
@@ -83,8 +91,8 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
 **Testing a payment locally:** in the Razorpay test window, enter any valid-looking mobile number (Razorpay rejects ones like 9999999999), choose **Netbanking**, pick a bank, then press **Success** or **Failure** on the demo bank page. Headless runs need `--disable-popup-blocking`, because the demo bank opens in a popup.
 
 **Checks** (the Commands section in each repo's CLAUDE.md has the full list):
-- **Backend:** `pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e`. Last run (2026-12-11): **145 unit and 143 e2e tests pass.**
-- **Frontend:** `pnpm typecheck && pnpm lint && pnpm build`, then the browser tests `pnpm test:e2e` (Playwright, needs the backend and database). Last run (2026-12-11): all pass, **16 browser tests pass** (against `pnpm build && pnpm start`).
+- **Backend:** `pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e`. Last run (2026-12-11): **145 unit and 151 e2e tests pass.**
+- **Frontend:** `pnpm typecheck && pnpm lint && pnpm build`, then the browser tests `pnpm test:e2e` (Playwright, needs the backend and database). Last run (2026-12-11): all pass, **18 browser tests pass** (against `pnpm build && pnpm start`).
 
 ## 4. Decisions already made (don't reopen without the owner)
 
@@ -129,7 +137,7 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
 | No profile, security or receipts pages for customers | Fixed in 10b |
 | Receipt numbers in the development database have gaps | Expected: the backend e2e tests share the development database and use up real numbers (`ReceiptCounter`). Production numbers have no gaps. The browser tests' fixture orders use `WC-TEST-…` numbers and don't touch the counter. |
 | Payment method on a receipt can be missing | Fetched from Razorpay after payment, best effort; if that call fails the receipt says "Razorpay". There's no retry job. |
-| Admin can't disable invitation links | Open, Phase 10d (with "take their links offline" when suspending). Suspension and the activity log are done (10c). |
+| Admin can't disable invitation links | Fixed in 10d: the Links tab takes links offline (guests get a 410 page) and puts them back; suspending can take a customer's links offline too. |
 | A deleted or suspended customer's access token keeps working for up to 15 minutes | Fixed in 10c: `JwtAuthGuard` checks the session and account on every request (`SessionCheckService`, cached 30 s per API instance). With several API instances, another instance may take up to 30 s to notice. |
 | `LAST_ADMIN` has no test | It can't be reached through the API (the caller is always another active admin who can't change their own role). Kept as a safety net. |
 | Starter designs as HTML | Ported from the React components by hand. Compare them with the old screenshots on a real phone; small spacing differences are likely. (The old dev-only "1 Issue" badge came from the React designs, which are gone.) |
@@ -140,7 +148,7 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
 | Unknown design or category URLs | Show the not-found page with HTTP 200 + `noindex` (Cache Components streams the shell first). A hard 404 would need a check in `proxy.ts`. |
 | Back/forward cache | Off on all pages, because the header's account button reads cookies. Low priority. |
 | Catalog edits made straight through the API | Don't refresh the site's cache until it expires (minutes). Edit in `/admin` instead (it calls the `refreshCatalog()` Server Action). |
-| Frontend tests | Playwright since 10a: 16 browser tests in `e2e/` (sign-out regression, header highlight, account menu, phone width; since 10b the dashboard tabs, profile, password change, the delete dialog and a receipt, including the print view; since 10c an admin suspending and reactivating a customer). Still missing: browse → buy → edit → publish, and component tests for the form generator. |
+| Frontend tests | Playwright since 10a: 18 browser tests in `e2e/` (sign-out regression, header highlight, account menu, phone width; since 10b the dashboard tabs, profile, password change, the delete dialog and a receipt, including the print view; since 10c an admin suspending and reactivating a customer; since 10d an admin taking a link offline, with the guest page and the owner's notice, and putting it back). Still missing: browse → buy → edit → publish, and component tests for the form generator. |
 | Not built (by choice) | RSVP form and list, partial refunds, a block-based design builder, version history for design pages, guest page-view counts. (Role changes and self-service deletion were added in Phase 10.) |
 
 ## 7. Gotchas (this machine and toolchain)
@@ -163,11 +171,11 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
 
 ## 8. Suggested next steps
 
-1. **Build Phase 10, one step at a time, in order** (PLAN.md §9). Each step gets its own branch from the previous one (`phase-10a-nav-fixes`, `phase-10b-account`, `phase-10c-admin-users`, `phase-10d-admin-links`), passes both repos' checks, and is shown to the owner before the next starts.
+1. ~~**Build Phase 10, one step at a time, in order**~~ **Done** (PLAN.md §9). Each step gets its own branch from the previous one (`phase-10a-nav-fixes`, `phase-10b-account`, `phase-10c-admin-users`, `phase-10d-admin-links`), passes both repos' checks, and is shown to the owner before the next starts.
    - ~~**10a — bug fixes and navigation**~~ **Done 2026-12-10** (branch `phase-10a-nav-fixes`): full page load whenever the signed-in user changes, pending flags reset, header highlight and account menu, Playwright with the sign-out regression test, CLAUDE.md "Auth in code" updated. Branch 10b from it.
    - ~~**10b — customer account area**~~ **Done 2026-12-10** (branch `phase-10b-account`, pushed): profile, email/password change, signed-in devices, self-service deletion, orders and printable receipts, Privacy Policy. Notes in PLAN.md Phase 10b.
-   - ~~**10c — admin customer management**~~ **Done 2026-12-11** (branch `phase-10c-admin-users`, not pushed yet): activity log, session check in the auth guard, suspend/reactivate, sign out everywhere, password-reset and confirmation emails, role changes, customer filters and sort, CSV export, overview tiles, Terms and Privacy. Notes in PLAN.md Phase 10c. Branch 10d from it.
-   - **10d — admin links:** every invitation link with live/draft/disabled filters; disable (guest page answers 410) and enable; email the owner. Plus, moved from 10c: "take their links offline too" when suspending, and reactivation restoring only those links.
+   - ~~**10c — admin customer management**~~ **Done 2026-12-11** (branch `phase-10c-admin-users`, pushed): activity log, session check in the auth guard, suspend/reactivate, sign out everywhere, password-reset and confirmation emails, role changes, customer filters and sort, CSV export, overview tiles, Terms and Privacy. Notes in PLAN.md Phase 10c. Branch 10d from it.
+   - ~~**10d — admin links**~~ **Done 2026-12-11** (branch `phase-10d-admin-links`, not pushed yet): the Links tab and link pages, take offline / put back online with an emailed note, the guest 410 page, the owner's notice, "take their links offline too" when suspending (reactivation restores only those), overview tiles, Terms and Privacy. Notes in PLAN.md Phase 10d.
    - The "Decisions taken" list at the end of Phase 10 can be changed by the owner before each step is built. Re-read it first.
 2. **After the owner says yes:** merge into `main` in both repos, and push `main`.
 3. **Extend the frontend tests** (set up in 10a): a Playwright smoke test of browse → buy → edit → publish, with the Razorpay popup stubbed.

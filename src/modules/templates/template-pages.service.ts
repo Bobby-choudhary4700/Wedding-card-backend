@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  GoneException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -94,6 +95,7 @@ export class TemplatePagesService {
         data: true,
         allowIndex: true,
         publishedAt: true,
+        disabledAt: true,
         template: {
           select: { id: true, html: true, updatedAt: true, share: true },
         },
@@ -103,6 +105,13 @@ export class TemplatePagesService {
       throw new NotFoundException({
         code: 'INVITATION_NOT_FOUND',
         message: 'This invitation does not exist or is not published',
+      });
+    }
+    // Taken offline by the site team: guests get a "not available" page.
+    if (row.disabledAt) {
+      throw new GoneException({
+        code: 'INVITATION_DISABLED',
+        message: 'This invitation has been taken offline',
       });
     }
     const data = row.data as Record<string, unknown>;

@@ -82,6 +82,8 @@ export interface AdminUserDetail extends AdminUserRow {
     slug: string;
     status: string;
     updatedAt: string;
+    /** Set while the site team has taken the link offline. */
+    disabledAt: string | null;
   }[];
   /** The newest admin actions on this account. */
   activity: AdminActionRow[];
@@ -130,7 +132,15 @@ export interface AdminStats {
     newThisMonth: number;
     suspended: number;
   };
-  invitations: { total: number; published: number };
+  invitations: {
+    total: number;
+    /** Published and not disabled: guests can open them. */
+    live: number;
+    /** Not published and not disabled. */
+    drafts: number;
+    /** Taken offline by the site team. */
+    disabled: number;
+  };
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -260,6 +270,7 @@ export class AdminQueriesService {
             slug: true,
             status: true,
             updatedAt: true,
+            disabledAt: true,
           },
           orderBy: { updatedAt: 'desc' },
           take: 100,
@@ -312,6 +323,7 @@ export class AdminQueriesService {
       invitationList: user.invitations.map((i) => ({
         ...i,
         updatedAt: i.updatedAt.toISOString(),
+        disabledAt: i.disabledAt?.toISOString() ?? null,
       })),
       activity: activity.items,
     };
@@ -391,7 +403,7 @@ export class AdminQueriesService {
       }),
       this.prisma.invitation.groupBy({
         by: ['userId'],
-        where: { status: 'PUBLISHED', userId: { in: ids } },
+        where: { status: 'PUBLISHED', disabledAt: null, userId: { in: ids } },
         _count: { _all: true },
       }),
     ]);
@@ -446,7 +458,7 @@ export class AdminQueriesService {
       users,
       newUsers,
       invites,
-      published,
+      invitesByStatus,
       activeUsers,
       newThisMonth,
       suspended,
@@ -481,7 +493,11 @@ export class AdminQueriesService {
         where: { role: 'USER', deletedAt: null, createdAt: { gte: since } },
       }),
       this.prisma.invitation.count(),
-      this.prisma.invitation.count({ where: { status: 'PUBLISHED' } }),
+      this.prisma.invitation.groupBy({
+        by: ['status'],
+        where: { disabledAt: null },
+        _count: { _all: true },
+      }),
       this.prisma.user.count({
         where: { role: 'USER', deletedAt: null, lastSeenAt: { gte: since } },
       }),
@@ -545,7 +561,16 @@ export class AdminQueriesService {
         newThisMonth,
         suspended,
       },
-      invitations: { total: invites, published },
+      invitations: {
+        total: invites,
+        live:
+          invitesByStatus.find((g) => g.status === 'PUBLISHED')?._count._all ??
+          0,
+        drafts:
+          invitesByStatus.find((g) => g.status === 'DRAFT')?._count._all ?? 0,
+        disabled:
+          invites - invitesByStatus.reduce((n, g) => n + g._count._all, 0),
+      },
     };
   }
 }
