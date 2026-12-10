@@ -32,7 +32,7 @@ These are **two independent git repos**, each versioned on its own. Run git comm
 | Data | TanStack Query (client), `fetch` in server components | Prisma **7.10.1** ORM + PostgreSQL |
 | Storage | uploads straight to R2 via presigned URL | Cloudflare R2 (S3 API, `@aws-sdk/client-s3`) |
 | Payments | Razorpay Checkout.js | Razorpay REST API via `fetch` (no SDK) + webhooks |
-| Tests | (Playwright later) | Vitest + Supertest |
+| Tests | Playwright (browser tests in `e2e/`) | Vitest + Supertest |
 
 - Package manager: **pnpm 11** in both repos. Node ≥ 20.19.
 - Postgres: either a local install, or `docker compose up -d` in the backend repo.
@@ -65,6 +65,7 @@ Run from `Wedding-card-backend/`:
 | Regenerate the Prisma client | `pnpm db:generate` |
 | Sync the starter designs (`templates/`) and create/refresh the admin user | `pnpm db:seed` |
 | Validate the starter designs (no DB needed) | `pnpm templates:check` |
+| Test accounts for the frontend's browser tests | `pnpm e2e-users promote <x>@e2e.test` / `pnpm e2e-users cleanup` (only touches `@e2e.test` accounts; refuses in production) |
 | Local Postgres via Docker (optional) | `docker compose up -d` |
 
 Before you present backend work, run `pnpm typecheck && pnpm lint && pnpm test`, plus `pnpm test:e2e` when the database is available.
@@ -141,7 +142,8 @@ Full design: PLAN.md §4.2.
 - Server: `getCurrentUser()` returns the user or null, and `requireUser(path)` returns the user or redirects to /login (`@/lib/auth/session`). Both read cookies, so render them inside `<Suspense>`.
 - Browser: use `apiFetch()` (`@/lib/api/client`) for every API call. It throws `ApiError` (with `.code` and `.fieldIssues`), and refreshes once and retries when it gets a 401.
 - `src/proxy.ts` refreshes expired access tokens before pages render and gates `/dashboard/*`. Add new protected sections to its `isProtected` check, and still call `requireUser()` in the page.
-- After sign-in or sign-out, call `router.replace(...)` and then `router.refresh()`, so server components (header, dashboard) re-render.
+- Whenever the signed-in user changes (sign in, sign up, sign out, account deletion), navigate with `await reloadAs(path)` (`@/lib/auth/reload-as`), a full page load. A client-side `router.replace` + `refresh` isn't enough: with Cache Components, Next keeps visited pages alive in React `<Activity>` with their state, so the previous user's pages could come back (the "Signing out…" bug of 2026-12-10). Sign out lives in the header's account menu (`useSignOut()`).
+- **Never rely on a component unmounting to reset its state.** Pages you navigate away from stay mounted (hidden), with their `useState`. Reset pending flags in `finally`, and remount forms with a `key` when they should start empty next time (see `new-template-form.tsx`).
 
 ## Editor in code
 

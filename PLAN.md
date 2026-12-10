@@ -549,21 +549,30 @@ Each phase ends with something working that can be demoed. Tick tasks off as the
 
 Each step below ends with something that can be demoed, and is committed on its own branch (`phase-10a-…`, …) as before. The order matters: bugs first; the audit log before the admin actions that write to it.
 
-#### 10a — Bug fixes and navigation (small; do first)
-- [ ] Sign-out: after `POST /auth/logout`, `window.location.replace("/")` (a full load) instead of `router.replace` + `router.refresh`. Do the same after a successful sign-in, sign-up and Google callback (to the safe `next` path)
-- [ ] Every button with a pending flag resets it in `finally` (or once the action is done, if the component stays mounted): `delete-account-button`, `delete-template-button`, `refund-button`, `replace-html-panel`, `template-workbench`, `new-template-form`, `publish-dialog`. Add a short rule to CLAUDE.md: never rely on unmounting to reset state
-- [ ] **Header navigation with the current section highlighted:**
+#### 10a — Bug fixes and navigation ✅ (2026-12-10)
+- [x] Sign-out: after `POST /auth/logout`, a full page load to `/` instead of `router.replace` + `router.refresh`; the same after a successful sign-in and sign-up (to the safe `next` path). Google sign-in already was a full load. All through `reloadAs()` (`@/lib/auth/reload-as`)
+- [x] Every button with a pending flag resets it in `finally` (or once the action is done, if the component stays mounted): `delete-account-button`, `delete-template-button`, `refund-button`, `replace-html-panel`, `template-workbench`, `new-template-form`, `publish-dialog`. Add a short rule to CLAUDE.md: never rely on unmounting to reset state. _Five already did; `delete-template-button` now resets in `finally`, and `new-template-form` is remounted empty after a create (it kept the pasted HTML too)._
+- [x] **Header navigation with the current section highlighted:**
   - a client `MainNav` built like `AdminNav` (`usePathname`, `aria-current="page"`, inside `<Suspense>` with a fallback that has no highlight, so the header stays in the static shell);
   - Templates is active on `/templates/**`, Dashboard on `/dashboard/**`, Admin on `/admin/**`.
-- [ ] **Account menu** in the header for signed-in users:
+- [x] **Account menu** in the header for signed-in users:
   - an initials button opens a dropdown (shadcn `dropdown-menu`, i.e. Base UI Menu) with the user's name and email, My invitations, Orders & receipts, Profile & security, Admin (admins only), and Sign out;
   - Sign out leaves the dashboard page and lives here;
   - visitors keep the plain "Sign in" button.
-- [ ] Mobile header: everything fits at 360 px wide (the menu takes the account links; Templates stays visible)
-- [ ] **Frontend tests start here:**
+  - _Built with My invitations, Orders, Admin and Sign out; the Profile & security entry is added in 10b with its pages._
+- [x] Mobile header: everything fits at 360 px wide (the menu takes the account links; Templates stays visible)
+- [x] **Frontend tests start here:**
   - set up Playwright, running against the local site and API;
   - first tests: sign in as A, sign out, sign in as B; the dashboard shows B and no "Signing out…";
   - the header highlights the right link on `/templates`, `/dashboard` and `/admin`.
+
+> **Notes (10a):**
+> - The bug was reproduced first against the original code (a one-off Playwright script of the owner's steps: the second user's dashboard showed "Signing out…"), then fixed.
+> - **Playwright:** `pnpm test:e2e` in the frontend; 8 tests, desktop and a 360 px phone.
+>   - It starts both dev servers if none are running, and uses the installed Chrome (no browser download).
+>   - Test accounts are `@e2e.test`: `global-setup` signs them up through the API and saves their cookies; `global-teardown` runs the backend's new `pnpm e2e-users cleanup`. One is promoted to admin with `pnpm e2e-users promote`.
+>   - The API allows 10 sign-ins a minute per IP, so wait a minute between runs.
+> - **Fastest and most reliable run:** `pnpm build && pnpm start`, then `pnpm test:e2e` (31 s). On the dev server, each page compiles on its first visit, which can take over a minute on this drive.
 
 #### 10b — Customer account area
 The dashboard gets its own tab bar (`DashboardNav`, built like `AdminNav`): **Invitations · Orders & receipts · Profile · Security**.
@@ -726,10 +735,10 @@ Phases 0–9 are built. **Next is Phase 10** (§9): bug fixes and navigation, th
 - [ ] Look at the four starter designs on a real phone (Saffron Ghat and Starlit Mandir: also listen to the music)
 
 **Engineering**
-- [ ] **Phase 10a:** fix the "Signing out…" bug and the other stale pending states; header with the current section highlighted; account menu; Playwright set up with the first regression tests
+- [x] **Phase 10a** (2026-12-10): fix the "Signing out…" bug and the other stale pending states; header with the current section highlighted; account menu; Playwright set up with the first regression tests
 - [ ] **Phase 10b:** customer account area: profile, email and password change, signed-in devices, self-service deletion, orders and printable receipts
 - [ ] **Phase 10c:** admin activity log, then customer management: active/suspended/unverified/deleted filters, suspend and reactivate, sign out everywhere, password-reset email, role changes, CSV export
 - [ ] **Phase 10d:** admin invitation links: every link with live/draft/disabled filters, disable and enable (guest page answers 410), owner notified
-- [ ] Fix the dev-only instant-navigation validation error on `/templates/royal-marigold/preview` (HANDOFF.md §6)
+- [ ] Fix the dev-only instant-navigation/prerender warnings on `/`, `/templates/[slug]`, `/templates/category/[category]` and `/templates/royal-marigold/preview` (HANDOFF.md §6)
 - [ ] Frontend tests: Playwright smoke test of the main path (browse → buy → edit → publish); component tests for the form generator
 - [ ] Optional, if wanted: RSVP form and list, more designs, partial refunds, guest page-view counts (needs a Privacy Policy change)
