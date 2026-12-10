@@ -41,7 +41,7 @@ PLAN.md §9 "Phase 10" has the full plan in four steps, 10a → 10d, with the ca
 | Phase 9 commit | `d8904b5` Phase 9: HTML designs managed by admins… | `822c428` Phase 9: admin design workbench… |
 | Latest commit (2026-12-10) | "Phase 10a: test accounts for the frontend's browser tests" | "Phase 10a: sign-out fix, header navigation and account menu, Playwright" |
 | `main` on GitHub | Only "Initial commit" | Only "Initial commit" |
-| Pushed? | `phase-9-html-templates`; `phase-10a-nav-fixes` is committed locally, not pushed yet | `phase-9-html-templates`; `phase-10a-nav-fixes` is committed locally, not pushed yet |
+| Pushed? | `phase-9-html-templates` and `phase-10a-nav-fixes` | `phase-9-html-templates` and `phase-10a-nav-fixes` |
 
 - **Branches:** there is one branch per phase (`phase-0-setup` … `phase-8-admin`, then `phase-9-html-templates`), and each starts from the previous one. Phase 10 continues this with one branch per step (`phase-10a-nav-fixes`, …). On GitHub: the Phase 9 branch (all earlier phases) and the newest Phase 10 branch.
 - **Pending decision:** merging into `main`. The owner asked to push the work (done, as the Phase 9 branch) but hasn't said to merge into `main`. The Render Blueprint deploys from `main`, so this must happen before deploying. Don't merge or push to `main` without an explicit yes.
