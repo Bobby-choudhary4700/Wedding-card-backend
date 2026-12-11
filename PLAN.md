@@ -726,6 +726,12 @@ The dashboard gets its own tab bar (`DashboardNav`, built like `AdminNav`): **In
 > - **Phone layout:** the admin has six tabs, so on phones Overview reads "Home" (with "Users" and "Log") to fit at 360 px.
 > - **Tests:** backend 145 unit and 151 e2e (`test/admin-invitations.e2e-spec.ts`, 9 tests; the receipt check in `orders.e2e-spec.ts` now waits for the email instead of a fixed 300 ms, which was flaky on a busy machine). Playwright 18 (`e2e/admin-links.spec.ts`: take a link offline from the list, guest 410, the owner's notice, the log; then put it back online).
 
+#### 10e — Show-password button ✅ (2026-12-11)
+Asked by the owner after 10d: every password field gets an eye icon that shows what was typed.
+- [x] `PasswordInput` (`src/components/auth/password-input.tsx`): the eye button inside the field (crossed out while the password is shown), `aria-pressed`, hidden again when the form is submitted, Edge's own reveal button turned off
+- [x] Used for all nine password fields: sign in, sign up, reset password (2), change password (3), change email, delete account
+- [x] Playwright: `e2e/password-input.spec.ts` on desktop and phone (20 tests in total)
+
 #### Decisions taken for Phase 10 (the owner can change them before the step is built)
 - **Suspending someone doesn't take their invitation offline by default.** Their guests are probably not the problem. The suspend dialog has a "take their links offline too" checkbox, and links can also be disabled one by one.
 - **Receipts, not GST tax invoices,** until the business registers for GST. A tax invoice needs a GSTIN, HSN/SAC code and tax breakdown. When there is one, add it to `@/config/legal` and the receipt becomes a tax invoice.
@@ -738,7 +744,7 @@ The dashboard gets its own tab bar (`DashboardNav`, built like `AdminNav`): **In
 ## 10. Testing strategy
 
 - **Backend (done):** unit tests (145 after Phase 10d) for auth, signatures, `schemaToZod`, the template engine (escaping, static checks, CSP), logging and more; e2e tests (151 after Phase 10d, Vitest + Supertest against the local database) for auth, templates, orders and webhooks, the editor and uploads, publishing, hardening, the admin API, and HTML designs (admin flow, rendered pages and their CSP, previews, reserved links, the Origin check), the account area, admin customer management and invitation links.
-- **Frontend:** Playwright (`e2e/`, 18 tests after Phase 10d) covers sign-in and account switching, the header, the account area and receipts, admin suspend/reactivate, and taking a link offline and back online. Still to do: component tests for the form generator, and the main path: browse → buy → (Razorpay stubbed or test mode) → edit → publish.
+- **Frontend:** Playwright (`e2e/`, 20 tests after Phase 10e) covers sign-in and account switching, the header, the account area and receipts, admin suspend/reactivate, taking a link offline and back online, and the show-password button. Still to do: component tests for the form generator, and the main path: browse → buy → (Razorpay stubbed or test mode) → edit → publish.
 - Use Razorpay **test mode** keys everywhere until launch.
 
 ## 11. Risks & notes
@@ -767,6 +773,7 @@ Phases 0–10 are built (Phase 10: bug fixes and navigation, the customer accoun
 - [x] **Phase 10b** (2026-12-10): customer account area: profile, email and password change, signed-in devices, self-service deletion, orders and printable receipts
 - [x] **Phase 10c** (2026-12-11): admin activity log, then customer management: active/suspended/unverified/deleted filters, suspend and reactivate, sign out everywhere, password-reset email, role changes, CSV export
 - [x] **Phase 10d** (2026-12-11): admin invitation links: every link with live/draft/offline filters, take offline and put back online (guest page answers 410), owner notified; suspension can take a customer's links offline too
+- [x] **Phase 10e** (2026-12-11): an eye button on every password field to show what was typed
 - [ ] Fix the dev-only instant-navigation/prerender warnings on `/`, `/templates/[slug]`, `/templates/category/[category]` and `/templates/royal-marigold/preview` (HANDOFF.md §6)
 - [ ] Frontend tests: Playwright smoke test of the main path (browse → buy → edit → publish); component tests for the form generator
 - [ ] Optional, if wanted: RSVP form and list, more designs, partial refunds, guest page-view counts (needs a Privacy Policy change)

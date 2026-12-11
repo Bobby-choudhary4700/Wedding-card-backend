@@ -111,6 +111,7 @@ Before you present backend work, run `pnpm typecheck && pnpm lint && pnpm test`,
 
 **Frontend**
 - Server components by default. Add `"use client"` only for interactive parts (editor, checkout, forms).
+- Every password field is a `<PasswordInput>` (`@/components/auth/password-input`), never a bare `<Input type="password">`. It adds the eye button that shows what was typed (labelled "Show password", `aria-pressed`), and hides the password again when its form is submitted.
 - Read env through `@/lib/env/public` (`NEXT_PUBLIC_*`) or `@/lib/env/server` (`server-only`). Brand name and site settings live in `@/config/site`.
 - Design tokens are in `src/app/globals.css` (ivory, rose and gold palette; `font-heading` is Cormorant Garamond, `font-sans` is Geist). Use the semantic classes (`bg-primary`, `text-muted-foreground`, `text-gold`); never hard-code hex colours in components.
 - Public pages (`/`, `/templates`, `/templates/[slug]`) are prerendered and cached, and export `generateMetadata` with their own `alternates.canonical` (never set a canonical in a layout). Catalog data comes **only** from `@/lib/api/catalog` (`'use cache'`, `cacheLife` per branch, tag `templates`). Only one `cacheLife()` call may run per invocation, and it takes a literal profile name.
