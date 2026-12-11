@@ -335,6 +335,7 @@ Every state-changing request whose `Origin` header isn't `FRONTEND_URL` or `ADMI
 | `/templates`, `/templates/new`, `/templates/:id` | Designs: catalog fields, add a design (paste or open HTML, check, preview, create), replace the page, files and catalog picture, delete |
 | `/invitations`, `/invitations/:id` | Invitation links: live/draft/offline filters, take offline / put back online, sandboxed preview |
 | `/activity` | The admin activity log |
+| `/account` | My account (the name in the header): the admin's own email (confirmed through a link) and password (Phase 11b) |
 
 ---
 
@@ -788,13 +789,22 @@ Asked by the owner: move the admin out of the website into `Trackbud-admin`, dep
 > - Password resets and email confirmation still happen on the website; the admin app's sign-in page links there.
 > - The deploy steps are in `Trackbud-admin/README.md`: `pnpm deploy` (or Workers Builds from GitHub), then set `API_URL` and the `VITE_*` build variables, and add the admin URL to the API's `ADMIN_URL` and the website's `NEXT_PUBLIC_ADMIN_URL`.
 
+### Phase 11b — The admin's own account ✅ (2026-12-11)
+Asked by the owner: "in the admin panel there is no functionality where admin can update the email and password". The owner chose the admin's **own** account (not customers': those keep the reset email, and the admin never sees or sets a customer's password).
+- [x] Admin app: **My account** page (`/account`), opened from the admin's name in the header (an icon on phones)
+- [x] Email: new address + current password → the API's `POST /users/me/email` sends a confirmation link to the new address (it opens on the website's `/confirm-email`); nothing changes until it's opened
+- [x] Password: current + new + confirm → `POST /users/me/password`; other devices are signed out and a notice is emailed. Accounts made with Google get "Set a password" (no current password)
+- [x] Errors land on their field (wrong password, same email, address taken, too short); checked in the browser before anything is sent
+- [x] No API or website changes: both endpoints already existed (Phase 10b)
+- [x] Playwright: a second test admin (`selfAdmin`) asks to change its email, then changes its password and signs in with the new one (14 admin tests)
+
 ---
 
 ## 10. Testing strategy
 
 - **Backend (done):** unit tests (149 after Phase 11) for auth, signatures, `schemaToZod`, the template engine (escaping, static checks, CSP), logging and more; e2e tests (152 after Phase 11, Vitest + Supertest against the local database) for auth, templates, orders and webhooks, the editor and uploads, publishing, hardening, the admin API, and HTML designs (admin flow, rendered pages and their CSP, previews, reserved links, the Origin check), the account area, admin customer management and invitation links.
 - **Frontend:** Playwright (`e2e/`, 17 tests after Phase 11) covers sign-in and account switching, the header (including the Admin link and the old `/admin` redirect), the account area and receipts, and the show-password button.
-- **Admin app:** Playwright (`Trackbud-admin/e2e/`, 12 tests) covers sign-in (admins, non-admins, wrong password, `next`), suspend/reactivate, taking a link offline and back online, a catalog edit showing on the website, and the layout on desktop and a phone. Still to do: component tests for the form generator, and the main path: browse → buy → (Razorpay stubbed or test mode) → edit → publish.
+- **Admin app:** Playwright (`Trackbud-admin/e2e/`, 14 tests) covers sign-in (admins, non-admins, wrong password, `next`), the admin's own email and password (My account), suspend/reactivate, taking a link offline and back online, a catalog edit showing on the website, and the layout on desktop and a phone. Still to do: component tests for the form generator, and the main path: browse → buy → (Razorpay stubbed or test mode) → edit → publish.
 - Use Razorpay **test mode** keys everywhere until launch.
 
 ## 11. Risks & notes
@@ -827,6 +837,7 @@ Phases 0–11 are built (Phase 10: bug fixes and navigation, the customer accoun
 - [x] **Phase 10d** (2026-12-11): admin invitation links: every link with live/draft/offline filters, take offline and put back online (guest page answers 410), owner notified; suspension can take a customer's links offline too
 - [x] **Phase 10e** (2026-12-11): an eye button on every password field to show what was typed
 - [x] **Phase 11** (2026-12-11): the admin moved to its own Vite + React app (`Trackbud-admin`) for Cloudflare Workers
+- [x] **Phase 11b** (2026-12-11): My account in the admin app (the admin's own email and password)
 - [ ] Fix the dev-only instant-navigation/prerender warnings on `/`, `/templates/[slug]`, `/templates/category/[category]` and `/templates/royal-marigold/preview` (HANDOFF.md §6)
 - [ ] Frontend tests: Playwright smoke test of the main path (browse → buy → edit → publish); component tests for the form generator
 - [ ] Optional, if wanted: RSVP form and list, more designs, partial refunds, guest page-view counts (needs a Privacy Policy change)

@@ -65,13 +65,15 @@ PLAN.md §9 "Phase 10" has the full plan in four steps, 10a → 10d, with the ca
 - website: the admin pages are gone; the header's Admin link opens `NEXT_PUBLIC_ADMIN_URL`, and old `/admin/...` links redirect there;
 - PLAN.md Phase 11 has the details and notes.
 
+**Phase 11b is done** (2026-12-11, asked by the owner: admins couldn't change their email or password in the admin app). A **My account** page (`/account`, the admin's name in the header) changes the admin's own email (confirmed through a link to the new address) and password, using the API's existing `/users/me/*` endpoints. Customers' accounts are unchanged (the owner chose this; an admin still only sends a customer a reset email). On branch `phase-11b-admin-account` (the API and website repos only have these doc changes), **not pushed yet**.
+
 Next: the owner's steps in §5 (push/merge Phase 11, deploy the admin app, Razorpay, R2, SMTP, deploying), then the engineering list in PLAN.md §12.
 
 ## 2. Git state (three repos)
 
 | | Backend (`Wedding-card-backend`) | Frontend (`Wedding-Card`) | Admin app (`Trackbud-admin`) |
 |---|---|---|---|
-| Current branch | `main` | `main` | `main` |
+| Current branch | `phase-11b-admin-account` (docs only) | `phase-11b-admin-account` (docs only) | `phase-11b-admin-account` |
 | Phase 9 commit | `d8904b5` Phase 9: HTML designs managed by admins… | `822c428` Phase 9: admin design workbench… | — |
 | Phase 11 commit (2026-12-11) | "Phase 11: admin app origin and catalog cache expiry" | "Phase 11: the admin moves to its own app" | "Phase 11: the admin app (Vite + React on Cloudflare Workers)" |
 | `main` on GitHub | Every phase up to 11 (fast-forwarded on 2026-12-11) | Every phase up to 11 (pull request #1 for 10e, then Phase 11 fast-forwarded on 2026-12-11) | Phase 11 (fast-forwarded on 2026-12-11) |
@@ -106,7 +108,7 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
 **Checks** (the Commands section in each repo's CLAUDE.md has the full list):
 - **Backend:** `pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e`. Last run (2026-12-11): **149 unit and 152 e2e tests pass.**
 - **Frontend:** `pnpm typecheck && pnpm lint && pnpm build`, then the browser tests `pnpm test:e2e` (Playwright, needs the backend and database). Last run (2026-12-11): all pass, **17 browser tests pass** (against `pnpm build && pnpm start`).
-- **Admin app:** `pnpm typecheck && pnpm lint && pnpm build`, then `pnpm test:e2e` (needs the API, the website and the database). Last run (2026-12-11): all pass, **12 browser tests pass**.
+- **Admin app:** `pnpm typecheck && pnpm lint && pnpm build`, then `pnpm test:e2e` (needs the API, the website and the database). Last run (2026-12-11): all pass, **14 browser tests pass**.
 
 ## 4. Decisions already made (don't reopen without the owner)
 
@@ -165,7 +167,7 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
 | Unknown design or category URLs | Show the not-found page with HTTP 200 + `noindex` (Cache Components streams the shell first). A hard 404 would need a check in `proxy.ts`. |
 | Back/forward cache | Off on all pages, because the header's account button reads cookies. Low priority. |
 | Catalog edits and the website's cache | Since Phase 11 the API asks the website to expire its catalog cache after every design change (`CatalogCacheService` → `/internal/catalog-revalidate`). Best effort: if that call fails, or `CATALOG_REVALIDATE_SECRET` isn't set, changes show when the cache expires (minutes). |
-| Frontend tests | Playwright since 10a: 17 browser tests in `e2e/` (sign-out regression, header highlight, account menu, phone width; since 10b the dashboard tabs, profile, password change, the delete dialog and a receipt, including the print view; since 10e the show-password button, on desktop and phone; since Phase 11 the Admin link and the `/admin` redirect). The admin tests (suspend/reactivate, taking a link offline) moved to `Trackbud-admin/e2e` (12 tests). Still missing: browse → buy → edit → publish, and component tests for the form generator. |
+| Frontend tests | Playwright since 10a: 17 browser tests in `e2e/` (sign-out regression, header highlight, account menu, phone width; since 10b the dashboard tabs, profile, password change, the delete dialog and a receipt, including the print view; since 10e the show-password button, on desktop and phone; since Phase 11 the Admin link and the `/admin` redirect). The admin tests (suspend/reactivate, taking a link offline) moved to `Trackbud-admin/e2e` (14 tests, with My account since 11b). Still missing: browse → buy → edit → publish, and component tests for the form generator. |
 | Not built (by choice) | RSVP form and list, partial refunds, a block-based design builder, version history for design pages, guest page-view counts. (Role changes and self-service deletion were added in Phase 10.) |
 
 ## 7. Gotchas (this machine and toolchain)
@@ -185,6 +187,8 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
 - **Stopping a background `pnpm start` leaves the server running.** Stopping the shell that ran `pnpm start` / `pnpm start:dev` can leave the `node … next start` (or `dist/main`) child listening. Find it with `Get-NetTCPConnection -LocalPort 3000 -State Listen` and check its command line and start time before stopping it, so you only stop your own.
 - **Stopping a background `pnpm start:dev` leaves the `nest start --watch` parent running too**, not just `dist/main`. An orphaned watcher restarts its own copy of the API and fights the new one (502s from the proxies, a restart loop with exit code 0xC0000142). Check for other `nest start --watch` processes (command line and start time) and stop the stale one.
 - **Don't run the website's and the admin app's browser tests at the same time:** both delete every `@e2e.test` account when they finish.
+- **Switching branches under a running `nest start --watch`** can leave TypeScript's watcher reporting "Cannot find module" for a file that disappeared and came back (seen 2026-12-11 with `catalog-cache.service.ts`). It then keeps serving the old build and ignores later changes. Restart `pnpm start:dev` (stopping the old watcher and its `dist/main` child).
+- **A website running `next dev` compiles `/internal/catalog-revalidate` on its first call**, which can take longer than the API's 3-second timeout ("Could not ask the website to refresh its catalog … timeout" in the API log). The first design change after starting it may not show on the website at once; later ones do. Production builds don't have this.
 - **Run browser tests with nothing else going on.** On 2026-12-11 the API restarted while backend checks ran alongside a website run (`ECONNREFUSED` in the site log), and once the site's `/api` proxy got an `ECONNRESET` from the API; both show up as "Something went wrong on our side" in a test. If a failure shows that message, look for `Failed to proxy` in the site's output and rerun before debugging.
 - **The owner may already have `next dev` running on :3000.** A second one exits with "Another next dev server is already running". Reuse it.
 - **Versions newer than your training data:** Next 16, Nest 12, Prisma 7.10.1 (pinned), Tailwind 4, pnpm 11. Read the bundled docs; see CLAUDE.md.
