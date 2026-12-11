@@ -812,7 +812,7 @@ Phases 0–11 are built (Phase 10: bug fixes and navigation, the customer accoun
 
 **Owner's steps**
 - [x] Approve merging the phase branches into `main` (done 2026-12-11 for Phases 9–10)
-- [ ] Approve merging `phase-11-admin-app` into `main` (all three repos; pushed 2026-12-11)
+- [x] Approve merging `phase-11-admin-app` into `main` (done 2026-12-11, all three repos)
 - [ ] Deploy the admin app to Cloudflare (`Trackbud-admin/README.md`) and set `ADMIN_URL`, `NEXT_PUBLIC_ADMIN_URL` and `CATALOG_REVALIDATE_SECRET`
 - [ ] Razorpay: ~~test keys → one test payment~~ (done 2026-12-07) → fix refunds on the Razorpay account → webhook (including refund events) → live keys after activation
 - [ ] Cloudflare R2 bucket, token, custom domain and CORS; SMTP provider
