@@ -55,7 +55,7 @@ PLAN.md §9 "Phase 10" has the full plan in four steps, 10a → 10d, with the ca
 - overview tiles for links (all, live, drafts, offline); "live" counts everywhere now leave out offline links;
 - Terms §9 and the Privacy Policy are updated.
 
-**10e is done:** an eye button on every password field (sign in, sign up, reset, change password, change email, delete account) shows what was typed. Committed on branch `phase-10e-show-password` in both repos (the backend only has the doc changes), **not pushed yet**.
+**10e is done:** an eye button on every password field (sign in, sign up, reset, change password, change email, delete account) shows what was typed. On branch `phase-10e-show-password` in both repos (pushed; the backend only has the doc changes). It contains every earlier phase.
 
 **Phase 10 is complete.** Next: the owner's steps in §5 (merging into `main`, Razorpay, R2, SMTP, deploying), then the engineering list in PLAN.md §12.
 
@@ -67,7 +67,7 @@ PLAN.md §9 "Phase 10" has the full plan in four steps, 10a → 10d, with the ca
 | Phase 9 commit | `d8904b5` Phase 9: HTML designs managed by admins… | `822c428` Phase 9: admin design workbench… |
 | Latest commit (2026-12-11) | "Phase 10e: docs for the show-password button" | "Phase 10e: show-password button on every password field" |
 | `main` on GitHub | Only "Initial commit" | Only "Initial commit" |
-| Pushed? | `phase-9-html-templates`, `phase-10a-nav-fixes`, `phase-10b-account`, `phase-10c-admin-users`, `phase-10d-admin-links`; **`phase-10e-show-password` not yet** | `phase-9-html-templates`, `phase-10a-nav-fixes`, `phase-10b-account`, `phase-10c-admin-users`, `phase-10d-admin-links`; **`phase-10e-show-password` not yet** |
+| Pushed? | `phase-9-html-templates`, `phase-10a-nav-fixes`, `phase-10b-account`, `phase-10c-admin-users`, `phase-10d-admin-links`, `phase-10e-show-password` (contains every phase) | `phase-9-html-templates`, `phase-10a-nav-fixes`, `phase-10b-account`, `phase-10c-admin-users`, `phase-10d-admin-links`, `phase-10e-show-password` (contains every phase) |
 
 - **Branches:** there is one branch per phase (`phase-0-setup` … `phase-8-admin`, then `phase-9-html-templates`), and each starts from the previous one. Phase 10 continues this with one branch per step (`phase-10a-nav-fixes`, …). On GitHub: the Phase 9 branch (all earlier phases) and the newest Phase 10 branch.
 - **Pending decision:** merging into `main`. The owner asked to push the work (done, as the Phase 9 branch) but hasn't said to merge into `main`. The Render Blueprint deploys from `main`, so this must happen before deploying. Don't merge or push to `main` without an explicit yes.
@@ -178,7 +178,7 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
    - ~~**10b — customer account area**~~ **Done 2026-12-10** (branch `phase-10b-account`, pushed): profile, email/password change, signed-in devices, self-service deletion, orders and printable receipts, Privacy Policy. Notes in PLAN.md Phase 10b.
    - ~~**10c — admin customer management**~~ **Done 2026-12-11** (branch `phase-10c-admin-users`, pushed): activity log, session check in the auth guard, suspend/reactivate, sign out everywhere, password-reset and confirmation emails, role changes, customer filters and sort, CSV export, overview tiles, Terms and Privacy. Notes in PLAN.md Phase 10c. Branch 10d from it.
    - ~~**10d — admin links**~~ **Done 2026-12-11** (branch `phase-10d-admin-links`, pushed): the Links tab and link pages, take offline / put back online with an emailed note, the guest 410 page, the owner's notice, "take their links offline too" when suspending (reactivation restores only those), overview tiles, Terms and Privacy. Notes in PLAN.md Phase 10d.
-   - ~~**10e — show-password button**~~ **Done 2026-12-11** (branch `phase-10e-show-password`, not pushed yet): an eye icon on every password field (`PasswordInput`).
+   - ~~**10e — show-password button**~~ **Done 2026-12-11** (branch `phase-10e-show-password`, pushed): an eye icon on every password field (`PasswordInput`).
    - The "Decisions taken" list at the end of Phase 10 can be changed by the owner before each step is built. Re-read it first.
 2. **After the owner says yes:** merge into `main` in both repos, and push `main`.
 3. **Extend the frontend tests** (set up in 10a): a Playwright smoke test of browse → buy → edit → publish, with the Razorpay popup stubbed.
