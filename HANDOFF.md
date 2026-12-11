@@ -47,7 +47,7 @@ PLAN.md §9 "Phase 10" has the full plan in four steps, 10a → 10d, with the ca
 - suspended accounts can't sign in (the login page explains why), and every request now checks the session and role in the database (cached 30 s), so suspension, deletion and role changes apply within 30 s;
 - Terms §9 and the Privacy Policy are updated.
 
-**10d is done:** admin invitation links. Committed on branch `phase-10d-admin-links` in both repos, **not pushed yet**:
+**10d is done:** admin invitation links. On branch `phase-10d-admin-links` in both repos (pushed):
 - a **Links** tab: every invitation link with filters All · Live · Draft · Offline (with counts), search (a pasted invitation URL works), a design filter, and Open / Copy link / Take offline / Put back online on each row;
 - a page per link: details, the order, who took it offline and the note, a sandboxed preview of the saved content, and its log entries;
 - taking a link offline needs a note for the owner, who is emailed; guests get a 410 "This invitation isn't available" page and the share picture is a 404; the owner sees a "Taken offline by the site team" notice with the note on the dashboard and in the editor, can still edit, but can't publish or change the link;
@@ -65,7 +65,7 @@ PLAN.md §9 "Phase 10" has the full plan in four steps, 10a → 10d, with the ca
 | Phase 9 commit | `d8904b5` Phase 9: HTML designs managed by admins… | `822c428` Phase 9: admin design workbench… |
 | Latest commit (2026-12-11) | "Phase 10d: admin invitation links API, taking links offline" | "Phase 10d: admin invitation links and offline notices" |
 | `main` on GitHub | Only "Initial commit" | Only "Initial commit" |
-| Pushed? | `phase-9-html-templates`, `phase-10a-nav-fixes`, `phase-10b-account`, `phase-10c-admin-users`; **`phase-10d-admin-links` not yet** | `phase-9-html-templates`, `phase-10a-nav-fixes`, `phase-10b-account`, `phase-10c-admin-users`; **`phase-10d-admin-links` not yet** |
+| Pushed? | `phase-9-html-templates`, `phase-10a-nav-fixes`, `phase-10b-account`, `phase-10c-admin-users`, `phase-10d-admin-links` | `phase-9-html-templates`, `phase-10a-nav-fixes`, `phase-10b-account`, `phase-10c-admin-users`, `phase-10d-admin-links` |
 
 - **Branches:** there is one branch per phase (`phase-0-setup` … `phase-8-admin`, then `phase-9-html-templates`), and each starts from the previous one. Phase 10 continues this with one branch per step (`phase-10a-nav-fixes`, …). On GitHub: the Phase 9 branch (all earlier phases) and the newest Phase 10 branch.
 - **Pending decision:** merging into `main`. The owner asked to push the work (done, as the Phase 9 branch) but hasn't said to merge into `main`. The Render Blueprint deploys from `main`, so this must happen before deploying. Don't merge or push to `main` without an explicit yes.
@@ -175,7 +175,7 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
    - ~~**10a — bug fixes and navigation**~~ **Done 2026-12-10** (branch `phase-10a-nav-fixes`): full page load whenever the signed-in user changes, pending flags reset, header highlight and account menu, Playwright with the sign-out regression test, CLAUDE.md "Auth in code" updated. Branch 10b from it.
    - ~~**10b — customer account area**~~ **Done 2026-12-10** (branch `phase-10b-account`, pushed): profile, email/password change, signed-in devices, self-service deletion, orders and printable receipts, Privacy Policy. Notes in PLAN.md Phase 10b.
    - ~~**10c — admin customer management**~~ **Done 2026-12-11** (branch `phase-10c-admin-users`, pushed): activity log, session check in the auth guard, suspend/reactivate, sign out everywhere, password-reset and confirmation emails, role changes, customer filters and sort, CSV export, overview tiles, Terms and Privacy. Notes in PLAN.md Phase 10c. Branch 10d from it.
-   - ~~**10d — admin links**~~ **Done 2026-12-11** (branch `phase-10d-admin-links`, not pushed yet): the Links tab and link pages, take offline / put back online with an emailed note, the guest 410 page, the owner's notice, "take their links offline too" when suspending (reactivation restores only those), overview tiles, Terms and Privacy. Notes in PLAN.md Phase 10d.
+   - ~~**10d — admin links**~~ **Done 2026-12-11** (branch `phase-10d-admin-links`, pushed): the Links tab and link pages, take offline / put back online with an emailed note, the guest 410 page, the owner's notice, "take their links offline too" when suspending (reactivation restores only those), overview tiles, Terms and Privacy. Notes in PLAN.md Phase 10d.
    - The "Decisions taken" list at the end of Phase 10 can be changed by the owner before each step is built. Re-read it first.
 2. **After the owner says yes:** merge into `main` in both repos, and push `main`.
 3. **Extend the frontend tests** (set up in 10a): a Playwright smoke test of browse → buy → edit → publish, with the Razorpay popup stubbed.
