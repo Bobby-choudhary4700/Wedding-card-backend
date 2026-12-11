@@ -10,7 +10,7 @@ _Last updated: 2026-12-11. Update this file at the end of every working session.
 
 ## 1. Where things stand
 
-Build phases 0 to 10 (PLAN.md §9) are **done in code, tested, and committed**. Phase 10 (bug fixes, the customer account area, admin customer management and invitation links) is the latest; Phase 9 added HTML designs managed by admins and invitations on subdomains. Branch `phase-9-html-templates`, which contains every phase, is **pushed to GitHub** in both repos (last push 2026-12-07, which added two starter designs, Saffron Ghat and Starlit Mandir, and the Razorpay test-mode results). **`main` on GitHub is still only "Initial commit"**, and the site has not been deployed.
+Build phases 0 to 10 (PLAN.md §9) are **done in code, tested, and committed**. Phase 10 (bug fixes, the customer account area, admin customer management and invitation links) is the latest; Phase 9 added HTML designs managed by admins and invitations on subdomains. **Everything is on `main` on GitHub** in both repos (since 2026-12-11, with the owner's yes): every phase up to 10e. The site has not been deployed.
 
 What works end to end locally:
 - **The public site:** home page, catalog and design pages, with SEO and legal pages.
@@ -57,20 +57,20 @@ PLAN.md §9 "Phase 10" has the full plan in four steps, 10a → 10d, with the ca
 
 **10e is done:** an eye button on every password field (sign in, sign up, reset, change password, change email, delete account) shows what was typed. On branch `phase-10e-show-password` in both repos (pushed; the backend only has the doc changes). It contains every earlier phase.
 
-**Phase 10 is complete.** Next: the owner's steps in §5 (merging into `main`, Razorpay, R2, SMTP, deploying), then the engineering list in PLAN.md §12.
+**Phase 10 is complete.** Next: the owner's steps in §5 (Razorpay, R2, SMTP, deploying), then the engineering list in PLAN.md §12.
 
 ## 2. Git state (both repos)
 
 | | Backend (`Wedding-card-backend`) | Frontend (`Wedding-Card`) |
 |---|---|---|
-| Current branch | `phase-10e-show-password` (from `phase-10d-admin-links`) | `phase-10e-show-password` (from `phase-10d-admin-links`) |
+| Current branch | `main` | `main` |
 | Phase 9 commit | `d8904b5` Phase 9: HTML designs managed by admins… | `822c428` Phase 9: admin design workbench… |
 | Latest commit (2026-12-11) | "Phase 10e: docs for the show-password button" | "Phase 10e: show-password button on every password field" |
-| `main` on GitHub | Only "Initial commit" | Only "Initial commit" |
+| `main` on GitHub | Every phase up to 10e (fast-forwarded on 2026-12-11) | Every phase up to 10e (the owner merged pull request #1, `phase-10e-show-password`, on 2026-12-11) |
 | Pushed? | `phase-9-html-templates`, `phase-10a-nav-fixes`, `phase-10b-account`, `phase-10c-admin-users`, `phase-10d-admin-links`, `phase-10e-show-password` (contains every phase) | `phase-9-html-templates`, `phase-10a-nav-fixes`, `phase-10b-account`, `phase-10c-admin-users`, `phase-10d-admin-links`, `phase-10e-show-password` (contains every phase) |
 
 - **Branches:** there is one branch per phase (`phase-0-setup` … `phase-8-admin`, then `phase-9-html-templates`), and each starts from the previous one. Phase 10 continues this with one branch per step (`phase-10a-nav-fixes`, …). On GitHub: the Phase 9 branch (all earlier phases) and the newest Phase 10 branch.
-- **Pending decision:** merging into `main`. The owner asked to push the work (done, as the Phase 9 branch) but hasn't said to merge into `main`. The Render Blueprint deploys from `main`, so this must happen before deploying. Don't merge or push to `main` without an explicit yes.
+- **`main`:** merged on 2026-12-11 with the owner's yes. The Render Blueprint deploys from `main`. New work goes on a new branch from `main`; still don't merge or push to `main` without the owner's explicit yes for that change.
 - **Commits:** end them with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`, and commit each repo separately.
 
 ## 3. Local environment
@@ -114,7 +114,7 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
 
 ## 5. Waiting on the owner
 
-1. **Say yes or no to merging into `main`** (see §2).
+1. ~~**Say yes or no to merging into `main`**~~ Done 2026-12-11: merged in both repos.
 2. **Razorpay:**
    - ~~add test keys and make one test payment~~ Done 2026-12-07 with test keys: a full checkout through Razorpay test Netbanking ("Success") made the order PAID and opened the editor; "Failure" left the order unpaid with Razorpay's retry screen. **Refunds are refused by Razorpay** ("invalid request sent", even for an empty-body refund of a captured test payment), so it's an account setting, not our code: try a refund of a test payment in the Razorpay dashboard, and ask Razorpay support if that fails too;
    - turn on automatic capture;
@@ -180,7 +180,7 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
    - ~~**10d — admin links**~~ **Done 2026-12-11** (branch `phase-10d-admin-links`, pushed): the Links tab and link pages, take offline / put back online with an emailed note, the guest 410 page, the owner's notice, "take their links offline too" when suspending (reactivation restores only those), overview tiles, Terms and Privacy. Notes in PLAN.md Phase 10d.
    - ~~**10e — show-password button**~~ **Done 2026-12-11** (branch `phase-10e-show-password`, pushed): an eye icon on every password field (`PasswordInput`).
    - The "Decisions taken" list at the end of Phase 10 can be changed by the owner before each step is built. Re-read it first.
-2. **After the owner says yes:** merge into `main` in both repos, and push `main`.
+2. ~~**Merge into `main`** in both repos, and push `main`~~ Done 2026-12-11.
 3. **Extend the frontend tests** (set up in 10a): a Playwright smoke test of browse → buy → edit → publish, with the Razorpay popup stubbed.
 4. **Help the owner through deployment** (§5) and check the client IP.
 5. **Optional features**, if the owner wants them: an RSVP form and list for invitations (PLAN.md §5 "Later"), more designs (admins add them in `/admin/templates/new`; see the backend's `templates/README.md`), partial refunds.
