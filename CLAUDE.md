@@ -4,23 +4,24 @@
 
 Guidance for Claude Code in this project. **Starting a new chat? Read [HANDOFF.md](HANDOFF.md) first:** it says where things stand, what's open, and what's already decided. The full product and build plan is in [PLAN.md](PLAN.md). Read it before starting a new phase, and tick off tasks there when you finish them. Update HANDOFF.md at the end of each working session.
 
-**CLAUDE.md, PLAN.md and HANDOFF.md are copied in both repos.** When you change one, make the same change in the sibling repo, except for the repo line above and the Commands section of CLAUDE.md.
+**CLAUDE.md, PLAN.md and HANDOFF.md are copied in the website and API repos** (PLAN.md and HANDOFF.md in `../Trackbud-admin` too, which has its own CLAUDE.md). When you change one, make the same change in the sibling repos, except for the repo line above and the Commands section of CLAUDE.md.
 
 ## What we are building
 
 A marketplace for **online wedding invitation templates** (similar in concept to missingpieceinvites.com, but with our own original designs). Users browse templates, buy one through **Razorpay**, customise it in an **editor playground**, and publish it as a hosted invite page on its own subdomain, `https://<slug>.<site>/`.
 
-There are two roles: `USER` and `ADMIN`. Admins work in the dashboard at `/admin` (designs, orders and refunds, customers). Admins add new designs there as single HTML pages; no deploy needed.
+There are two roles: `USER` and `ADMIN`. Admins work in the **admin app**, a separate Vite + React SPA on Cloudflare (repo `Trackbud-admin`, Phase 11): designs, orders and refunds, customers, invitation links, the activity log. Admins add new designs there as single HTML pages; no deploy needed.
 
 ## Workspace layout
 
 ```
 Online Wedding/            (plain folder, not a git repo)
 ├── Wedding-Card/          Frontend repo  → github.com/Bobby-choudhary4700/Wedding-Card
-└── Wedding-card-backend/  Backend repo   → github.com/Bobby-choudhary4700/Wedding-card-backend
+├── Wedding-card-backend/  Backend repo   → github.com/Bobby-choudhary4700/Wedding-card-backend
+└── Trackbud-admin/        Admin app repo → github.com/Bobby-choudhary4700/Trackbud-admin
 ```
 
-These are **two independent git repos**, each versioned on its own. Run git commands inside the repo you changed, and commit each repo separately. Do not create a monorepo or a shared package unless the user asks.
+These are **three independent git repos**, each versioned on its own. Run git commands inside the repo you changed, and commit each repo separately. Do not create a monorepo or a shared package unless the user asks.
 
 ## Stack
 
@@ -72,7 +73,7 @@ Before you present backend work, run `pnpm typecheck && pnpm lint && pnpm test`,
 
 ## Core architecture rules
 
-1. **A design is one HTML page, stored in the database.** Admins add and replace designs in the dashboard (`/admin/templates`); the starter designs live in the backend's `templates/<slug>/template.html` and are synced by `pnpm db:seed`. The authoring guide is the backend's [templates/README.md](../Wedding-card-backend/templates/README.md).
+1. **A design is one HTML page, stored in the database.** Admins add and replace designs in the admin app (`/templates`); the starter designs live in the backend's `templates/<slug>/template.html` and are synced by `pnpm db:seed`. The authoring guide is the backend's [templates/README.md](../Wedding-card-backend/templates/README.md).
    - The page is a Liquid template (LiquidJS) with a `<script type="application/json" id="wc-manifest">` block: the field `schema` (format v1), sample `defaultData` (must pass publish validation), optional `share` patterns and catalog defaults.
    - Everything is checked by `analyzeTemplate()` (backend `src/modules/templates/template-html.ts`) before it's stored: every variable is a schema field, no placeholders inside `<script>` or `on…` attributes, no `include`/`render`, and it renders with the sample content and with a blank draft.
    - Rendering is server-side only (`renderPage()`, via `TemplatePagesService`): customer content is always HTML-escaped (even through `raw`), `javascript:` links are neutralised, colours must be `#rrggbb`. Scripts read content from the `#wc-data` JSON the platform injects.
@@ -82,7 +83,7 @@ Before you present backend work, run `pnpm typecheck && pnpm lint && pnpm test`,
    - Replacing a design's page is refused (409 `TEMPLATE_INCOMPATIBLE`) if any existing invitation would stop validating. Keep field keys and types stable.
 2. **A user's content is JSON** (`Invitation.data`). The backend validates it against the template schema on every save, and renders it into the design's page.
 3. **The editor is generic.** It builds its form from the schema. Never write a template-specific editor.
-4. **The frontend talks to the API through a Next.js rewrite** (`/api/*` → `API_URL`). This keeps auth cookies same-origin and avoids CORS. Don't call the backend's origin directly from the browser.
+4. **The frontend talks to the API through a Next.js rewrite** (`/api/*` → `API_URL`), and the admin app through its Cloudflare Worker (same `/api/*` path). This keeps auth cookies same-origin and avoids CORS. Don't call the backend's origin directly from the browser.
 
 ## Security rules (non-negotiable)
 
@@ -161,7 +162,7 @@ Full design: PLAN.md §4.2.
 
 - Public invitations live at `https://<slug>.<invite host>/` (`NEXT_PUBLIC_INVITE_HOST` / the API's `INVITE_HOST`, default: the site host without `www.`; locally `<slug>.localhost:3000`). `src/proxy.ts` rewrites that host to `app/invite-page/[slug]/route.ts`, which streams the API's `GET /public/invitations/:slug/page` with its CSP. Other paths on an invitation host are 404s, and old `/i/<slug>` links redirect. Build links with `inviteUrl()` (`@/lib/invite-url`) or the API's `url` field. Some slugs are reserved (`www`, `api`, `admin`, …).
 - The API adds the title, description, Open Graph tags (image: the frontend's `/invite-og/<slug>` route handler), canonical and robots tags (`noindex` unless `allowIndex`). Link-preview text comes from the design's manifest `share` patterns (backend `fillPattern()`, mirrored by `shareText()` in `@/lib/share` for the dashboard and OG image). Placeholders must name top-level text, date, time or select fields.
-- Because invitations are same-site subdomains, the API refuses state-changing requests whose `Origin` isn't `FRONTEND_URL` (`sameOriginWrites`, `FORBIDDEN_ORIGIN`).
+- Because invitations are same-site subdomains, the API refuses state-changing requests whose `Origin` isn't `FRONTEND_URL` or `ADMIN_URL` (`sameOriginWrites`, `FORBIDDEN_ORIGIN`).
 - The publish dialog (`components/editor/publish-dialog.tsx`) calls `settle()` before publishing, and `rebase(updatedAt)` after every change it makes. Anything else that modifies an invitation while the editor is open must do the same, or autosave will report a conflict.
 - A PUBLISHED invitation is validated in publish mode on every save (backend `InvitationsService.update`).
 - **Links taken offline by the site team** have `Invitation.disabledAt` set (reason `ADMIN`, or `ACCOUNT_SUSPENDED` when taken down with a suspension). The public routes answer 410 `INVITATION_DISABLED` (guests get the 410 page of `app/invite-page/[slug]/route.ts`, the OG image is a 404); the owner can still save, but publish and slug changes answer 409 `INVITATION_DISABLED`. Reactivating an account restores only `ACCOUNT_SUSPENDED` links. Anything new that serves an invitation to guests must check `disabledAt` too. The UI says "offline", never "disabled".
@@ -177,10 +178,10 @@ Full design: PLAN.md §4.2.
 
 ## Admin in code
 
-- Backend: `/v1/admin/*` lives in `src/modules/admin` with `@Roles('ADMIN')` on the controller and `Cache-Control: no-store` on reads. Reads are `AdminQueriesService`; anything that moves money or deletes data goes through a domain service (`OrdersService.refund`) or a dedicated one (`AdminAccountsService.deleteAccount`, which uses `AccountDeletionService`, shared with customers' self-service deletion). Record every admin change in the activity log with `AdminAuditService.record(entry, tx)` (global `AuditModule`), inside the same transaction as the change, and add its action to `AdminActionType` and to the frontend's `activity-list.tsx`. Never put secrets in `details`. Account actions (suspend, reactivate, sign out everywhere, password-reset and confirmation emails, role changes) live in `AdminAccountsService`; invitation links (list, detail, preview, take offline / put back online) in `AdminInvitationsService`.
-- Designs: `AdminTemplatesService` (check, preview, create hidden, replace HTML with the compatibility guard, delete only without orders) and `TemplateAssetsService` (uploads: `PUT /admin/templates/:id/assets/:name` with the raw file as the body). Frontend: `/admin/templates/new` and the design page (`TemplateWorkbench`, `TemplateAssets`); call the `refreshCatalog()` Server Action after changes made straight through the API.
+- Backend: `/v1/admin/*` lives in `src/modules/admin` with `@Roles('ADMIN')` on the controller and `Cache-Control: no-store` on reads. Reads are `AdminQueriesService`; anything that moves money or deletes data goes through a domain service (`OrdersService.refund`) or a dedicated one (`AdminAccountsService.deleteAccount`, which uses `AccountDeletionService`, shared with customers' self-service deletion). Record every admin change in the activity log with `AdminAuditService.record(entry, tx)` (global `AuditModule`), inside the same transaction as the change, and add its action to `AdminActionType` and to the admin app's `src/components/activity-list.tsx`. Never put secrets in `details`. Account actions (suspend, reactivate, sign out everywhere, password-reset and confirmation emails, role changes) live in `AdminAccountsService`; invitation links (list, detail, preview, take offline / put back online) in `AdminInvitationsService`.
+- Designs: `AdminTemplatesService` (check, preview, create hidden, replace HTML with the compatibility guard, delete only without orders) and `TemplateAssetsService` (uploads: `PUT /admin/templates/:id/assets/:name` with the raw file as the body). After a change that the public catalog shows (catalog fields, the page, deletion, the thumbnail), the service calls `CatalogCacheService.expire()`, which POSTs to the website's `/internal/catalog-revalidate` with `CATALOG_REVALIDATE_SECRET` (same value in both); the route handler calls `revalidateTag('templates', { expire: 0 })`. Best effort: it never fails the request, and the cache expires on its own within minutes anyway.
 - Catalog fields (name, description, category, tags, price, visibility, order, SEO) belong to the admin once a design exists; `syncTemplates` only syncs code-owned fields of the starter designs (HTML, schema, sample data, share text, assets, thumbnail). Don't make the seed overwrite catalog fields again.
-- Frontend: pages under `app/(site)/admin` call `requireAdmin(path)` inside `<Suspense>` (non-admins get a 404). Mutations that change public catalog data use a Server Action that calls the API and then `updateTag('templates')` (see `admin/templates/actions.ts`); other mutations call `apiFetch` and then `router.refresh()`. Destructive actions need a confirmation dialog that states the consequences (see `components/admin/user-actions.tsx`). File downloads (the customers CSV) go through `apiDownload()` (`@/lib/api/client`), which refreshes an expired session like `apiFetch`.
+- **The admin UI is the `Trackbud-admin` repo** (Phase 11): a Vite + React SPA served by a Cloudflare Worker that proxies `/api/*` to the API. Its own CLAUDE.md has its conventions. The website has no admin pages any more: admins get an "Admin" link to `NEXT_PUBLIC_ADMIN_URL`, and `src/proxy.ts` redirects old `/admin/...` links there (without the prefix). The API accepts writes from the admin app's origin (`ADMIN_URL`).
 - Every price shown anywhere goes through `formatPrice` / `money()`: never round a price, since it must equal what's charged.
 
 ## Templates must be original

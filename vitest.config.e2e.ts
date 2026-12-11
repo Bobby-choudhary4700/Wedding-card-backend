@@ -20,6 +20,10 @@ export default defineConfig({
       GOOGLE_CLIENT_ID: '',
       GOOGLE_CLIENT_SECRET: '',
       COOKIE_SECURE: 'false',
+      // The admin app's origin (writes from it pass the Origin check).
+      ADMIN_URL: 'http://localhost:5173',
+      // Never call the website from tests.
+      CATALOG_REVALIDATE_SECRET: '',
       // Test-only Razorpay values; the gateway itself is faked (no network).
       RAZORPAY_KEY_ID: 'rzp_test_e2e',
       RAZORPAY_KEY_SECRET: 'e2e_key_secret',

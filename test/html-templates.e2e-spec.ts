@@ -644,5 +644,22 @@ describe('HTML templates (e2e)', () => {
         .send({ data: {} });
       expect(ok.status).not.toBe(403);
     });
+
+    it("accepts writes from the admin app's origin (ADMIN_URL)", async () => {
+      const res = await http()
+        .post('/v1/invitations/x/preview')
+        .set('Origin', 'http://localhost:5173')
+        .set('Cookie', customer.cookies)
+        .send({ data: {} });
+      expect(res.status).not.toBe(403);
+      // CORS allows it too (a fallback; the app normally goes through its proxy).
+      const preflight = await http()
+        .options('/v1/auth/logout')
+        .set('Origin', 'http://localhost:5173')
+        .set('Access-Control-Request-Method', 'POST');
+      expect(preflight.headers['access-control-allow-origin']).toBe(
+        'http://localhost:5173',
+      );
+    });
   });
 });

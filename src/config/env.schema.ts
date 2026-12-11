@@ -21,6 +21,24 @@ export const envSchema = z
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     FRONTEND_URL: z.url(),
     /**
+     * The admin app (the Trackbud-admin repo, a Vite SPA on Cloudflare), e.g.
+     * https://admin.xyz.com or http://localhost:5173. Like FRONTEND_URL it may
+     * send writes (Origin check) and is allowed by CORS. Empty = no admin app.
+     */
+    ADMIN_URL: z.preprocess(blankToUndefined, z.url().optional()),
+    /**
+     * Shared with the website. After an admin changes a design, the API asks
+     * the site to drop its cached catalog (POST FRONTEND_URL/internal/catalog-
+     * revalidate). Empty = the cache just expires on its own (minutes).
+     */
+    CATALOG_REVALIDATE_SECRET: z.preprocess(
+      blankToUndefined,
+      z
+        .string()
+        .min(32, 'must be at least 32 characters (use a long random string)')
+        .optional(),
+    ),
+    /**
      * Published invitations live at https://<slug>.<INVITE_HOST>, e.g.
      * "xyz.com" (needs a wildcard DNS record) or "localhost:3000" locally.
      * Defaults to FRONTEND_URL's host without a leading "www.".

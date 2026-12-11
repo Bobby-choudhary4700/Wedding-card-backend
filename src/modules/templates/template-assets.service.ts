@@ -17,6 +17,7 @@ import {
   assetKey,
   assetType,
 } from './template-assets.js';
+import { CatalogCacheService } from './catalog-cache.service.js';
 import { TemplatePagesService } from './template-pages.service.js';
 
 export interface TemplateAssetInfo {
@@ -41,6 +42,7 @@ export class TemplateAssetsService {
     private readonly media: MediaService,
     private readonly pages: TemplatePagesService,
     private readonly audit: AdminAuditService,
+    private readonly catalogCache: CatalogCacheService,
   ) {}
 
   async list(templateId: string): Promise<TemplateAssetInfo[]> {
@@ -135,6 +137,10 @@ export class TemplateAssetsService {
       adminId,
       sizeBytes: buffer.length,
     });
+    // The thumbnail is the catalog picture.
+    if (THUMBNAIL_NAME.test(name)) {
+      await this.catalogCache.expire('template.asset_upload');
+    }
     return {
       name: asset.name,
       url: this.pages.absoluteFileUrl(asset.key),
@@ -193,6 +199,9 @@ export class TemplateAssetsService {
         adminId,
       },
     );
+    if (THUMBNAIL_NAME.test(name)) {
+      await this.catalogCache.expire('template.asset_delete');
+    }
   }
 }
 

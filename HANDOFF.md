@@ -2,7 +2,7 @@
 
 _Last updated: 2026-12-11. Update this file at the end of every working session._
 
-> Copied in both repos (`Wedding-Card` and `Wedding-card-backend`), like PLAN.md. Change both copies together.
+> Copied in all three repos (`Wedding-Card`, `Wedding-card-backend` and `Trackbud-admin`), like PLAN.md. Change all copies together.
 
 **Read in this order when you start a new chat:** this file (where things stand), then [CLAUDE.md](CLAUDE.md) (rules and conventions), then [PLAN.md](PLAN.md) (the full plan and each phase's notes).
 
@@ -10,7 +10,7 @@ _Last updated: 2026-12-11. Update this file at the end of every working session.
 
 ## 1. Where things stand
 
-Build phases 0 to 10 (PLAN.md §9) are **done in code, tested, and committed**. Phase 10 (bug fixes, the customer account area, admin customer management and invitation links) is the latest; Phase 9 added HTML designs managed by admins and invitations on subdomains. **Everything is on `main` on GitHub** in both repos (since 2026-12-11, with the owner's yes): every phase up to 10e. The site has not been deployed.
+Build phases 0 to 11 (PLAN.md §9) are **done in code, tested, and committed**. Phase 11 (2026-12-11) moved the admin out of the website into its own Vite + React app, `Trackbud-admin`, for Cloudflare Workers; it's committed on branch `phase-11-admin-app` in all three repos and **not pushed yet** (§2). Phase 10 (bug fixes, the customer account area, admin customer management and invitation links) is on `main` on GitHub in the website and API repos (since 2026-12-11, with the owner's yes). Nothing has been deployed.
 
 What works end to end locally:
 - **The public site:** home page, catalog and design pages, with SEO and legal pages.
@@ -18,7 +18,7 @@ What works end to end locally:
 - **Buying:** Razorpay checkout (offline in the e2e tests). Tried for real in Razorpay **test mode** on 2026-12-07: success and failure both work; refunds are refused by Razorpay (§5).
 - **The editor:** live preview and photo uploads.
 - **Publishing:** to `https://<slug>.<site>/` (locally `http://<slug>.localhost:3000`).
-- **The admin dashboard:** revenue, orders and refunds, customers (filters, CSV export, suspend/reactivate, sign out everywhere, password-reset and confirmation emails, role changes, deletion), catalog editing, (Phase 9) adding designs as HTML pages with their files, (10c) an activity log of every admin change, and (10d) every invitation link, which can be taken offline and put back online.
+- **The admin app** (`Trackbud-admin`, http://localhost:5173 locally; inside the website at `/admin` until Phase 11): revenue, orders and refunds, customers (filters, CSV export, suspend/reactivate, sign out everywhere, password-reset and confirmation emails, role changes, deletion), catalog editing, (Phase 9) adding designs as HTML pages with their files, (10c) an activity log of every admin change, and (10d) every invitation link, which can be taken offline and put back online.
 - **Hardening:** error and 404 pages, structured logs, scheduled cleanup, and a Render/Vercel deployment setup.
 
 What's blocked on the owner (not on code) is in §5.
@@ -57,20 +57,28 @@ PLAN.md §9 "Phase 10" has the full plan in four steps, 10a → 10d, with the ca
 
 **10e is done:** an eye button on every password field (sign in, sign up, reset, change password, change email, delete account) shows what was typed. On branch `phase-10e-show-password` in both repos (pushed; the backend only has the doc changes). It contains every earlier phase.
 
-**Phase 10 is complete.** Next: the owner's steps in §5 (Razorpay, R2, SMTP, deploying), then the engineering list in PLAN.md §12.
+**Phase 10 is complete.**
 
-## 2. Git state (both repos)
+**Phase 11 is done** (2026-12-11, asked by the owner: "move the whole admin work in Trackbud-admin … vite + React … cloudflare workers and pages"). On branch `phase-11-admin-app` in all three repos (committed, not pushed):
+- `Trackbud-admin`: every admin page, ported to Vite 8 + React 19 + React Router 7 + TanStack Query, with the website's theme and components; its own sign-in page; a Cloudflare Worker (`worker/index.ts`) serves the built files and proxies `/api/*` to the API; deploy steps in its README;
+- API: `ADMIN_URL` (CORS and the Origin check) and `CatalogCacheService`, which expires the website's catalog cache after design changes (`CATALOG_REVALIDATE_SECRET`, same value on both);
+- website: the admin pages are gone; the header's Admin link opens `NEXT_PUBLIC_ADMIN_URL`, and old `/admin/...` links redirect there;
+- PLAN.md Phase 11 has the details and notes.
 
-| | Backend (`Wedding-card-backend`) | Frontend (`Wedding-Card`) |
-|---|---|---|
-| Current branch | `main` | `main` |
-| Phase 9 commit | `d8904b5` Phase 9: HTML designs managed by admins… | `822c428` Phase 9: admin design workbench… |
-| Latest commit (2026-12-11) | "Phase 10e: docs for the show-password button" | "Phase 10e: show-password button on every password field" |
-| `main` on GitHub | Every phase up to 10e (fast-forwarded on 2026-12-11) | Every phase up to 10e (the owner merged pull request #1, `phase-10e-show-password`, on 2026-12-11) |
-| Pushed? | `phase-9-html-templates`, `phase-10a-nav-fixes`, `phase-10b-account`, `phase-10c-admin-users`, `phase-10d-admin-links`, `phase-10e-show-password` (contains every phase) | `phase-9-html-templates`, `phase-10a-nav-fixes`, `phase-10b-account`, `phase-10c-admin-users`, `phase-10d-admin-links`, `phase-10e-show-password` (contains every phase) |
+Next: the owner's steps in §5 (push/merge Phase 11, deploy the admin app, Razorpay, R2, SMTP, deploying), then the engineering list in PLAN.md §12.
+
+## 2. Git state (three repos)
+
+| | Backend (`Wedding-card-backend`) | Frontend (`Wedding-Card`) | Admin app (`Trackbud-admin`) |
+|---|---|---|---|
+| Current branch | `phase-11-admin-app` | `phase-11-admin-app` | `phase-11-admin-app` |
+| Phase 9 commit | `d8904b5` Phase 9: HTML designs managed by admins… | `822c428` Phase 9: admin design workbench… | — |
+| Latest commit (2026-12-11) | "Phase 11: admin app origin and catalog cache expiry" | "Phase 11: the admin moves to its own app" | "Phase 11: the admin app (Vite + React on Cloudflare Workers)" |
+| `main` on GitHub | Every phase up to 10e (fast-forwarded on 2026-12-11) | Every phase up to 10e (the owner merged pull request #1, `phase-10e-show-password`, on 2026-12-11) | Only GitHub's initial commit |
+| Pushed? | Every branch up to `phase-10e-show-password`; **`phase-11-admin-app` not yet** | Every branch up to `phase-10e-show-password`; **`phase-11-admin-app` not yet** | **`phase-11-admin-app` not yet** |
 
 - **Branches:** there is one branch per phase (`phase-0-setup` … `phase-8-admin`, then `phase-9-html-templates`), and each starts from the previous one. Phase 10 continues this with one branch per step (`phase-10a-nav-fixes`, …). On GitHub: the Phase 9 branch (all earlier phases) and the newest Phase 10 branch.
-- **`main`:** merged on 2026-12-11 with the owner's yes. The Render Blueprint deploys from `main`. New work goes on a new branch from `main`; still don't merge or push to `main` without the owner's explicit yes for that change.
+- **`main`:** merged on 2026-12-11 with the owner's yes (Phases 9–10). The Render Blueprint deploys from `main`. Phase 11 is branched from `main` in all three repos; the admin repo's `phase-11-admin-app` starts from GitHub's initial commit. New work goes on a new branch from `main`; still don't merge or push to `main` without the owner's explicit yes for that change.
 - **Commits:** end them with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`, and commit each repo separately.
 
 ## 3. Local environment
@@ -78,6 +86,7 @@ PLAN.md §9 "Phase 10" has the full plan in four steps, 10a → 10d, with the ca
 **Running it:**
 - **Backend:** `pnpm start:dev` serves http://localhost:4000/v1.
 - **Frontend:** `pnpm dev` serves http://localhost:3000, and proxies `/api/*` to the backend.
+- **Admin app:** `pnpm dev` in `Trackbud-admin` serves http://localhost:5173 and proxies `/api/*` to the backend. Locally it shares the website's sign-in cookies (both on `localhost`). `pnpm preview` runs the real Worker on :8787 (needs `.dev.vars`).
 - **Postgres:** local, database `wedding` on `localhost:5432`. The **e2e tests use this same database**, see §7.
 
 **Backend `.env`:** the file has every variable. On the owner's machine `JWT_ACCESS_SECRET`, `ADMIN_EMAIL` / `ADMIN_PASSWORD` and Razorpay **test** keys (`rzp_test_…`) are now filled in; these are still empty:
@@ -88,13 +97,16 @@ PLAN.md §9 "Phase 10" has the full plan in four steps, 10a → 10d, with the ca
 | `R2_*` | Photo uploads and design files go to the local `./uploads` folder, the development stand-in |
 | `GOOGLE_*` | No "Continue with Google" |
 
+`ADMIN_URL` (http://localhost:5173) and `CATALOG_REVALIDATE_SECRET` are set in the backend `.env`; the website's `.env.local` has the same secret and `NEXT_PUBLIC_ADMIN_URL`. The admin app has `.env.local` and `.dev.vars` (copies of the `.example` files).
+
 On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (generate one with `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`); without `RAZORPAY_*` checkout and refunds answer 503 `PAYMENTS_UNAVAILABLE`; without `ADMIN_EMAIL` / `ADMIN_PASSWORD` the seed creates no admin.
 
 **Testing a payment locally:** in the Razorpay test window, enter any valid-looking mobile number (Razorpay rejects ones like 9999999999), choose **Netbanking**, pick a bank, then press **Success** or **Failure** on the demo bank page. Headless runs need `--disable-popup-blocking`, because the demo bank opens in a popup.
 
 **Checks** (the Commands section in each repo's CLAUDE.md has the full list):
-- **Backend:** `pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e`. Last run (2026-12-11): **145 unit and 151 e2e tests pass.**
-- **Frontend:** `pnpm typecheck && pnpm lint && pnpm build`, then the browser tests `pnpm test:e2e` (Playwright, needs the backend and database). Last run (2026-12-11): all pass, **20 browser tests pass** (against `pnpm build && pnpm start`).
+- **Backend:** `pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e`. Last run (2026-12-11): **149 unit and 152 e2e tests pass.**
+- **Frontend:** `pnpm typecheck && pnpm lint && pnpm build`, then the browser tests `pnpm test:e2e` (Playwright, needs the backend and database). Last run (2026-12-11): all pass, **17 browser tests pass** (against `pnpm build && pnpm start`).
+- **Admin app:** `pnpm typecheck && pnpm lint && pnpm build`, then `pnpm test:e2e` (needs the API, the website and the database). Last run (2026-12-11): all pass, **12 browser tests pass**.
 
 ## 4. Decisions already made (don't reopen without the owner)
 
@@ -110,11 +122,14 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
 - **Catalog ownership:** after a design exists, its name, description, category, tags, price, visibility, order and SEO text belong to the admin. `pnpm db:seed` only syncs code-owned fields; `SEED_RESET_CATALOG=1` overrides that.
 - **No toast library and no `loading.tsx`.** Every action already shows inline feedback, and every page already streams behind `<Suspense>`.
 - **Designs are single HTML pages (Phase 9).** Liquid placeholders, a manifest block for the fields, files uploaded per design, JavaScript allowed. No block-based builder. Every rendered page is sandboxed (CSP `sandbox`, opaque origin, `connect-src 'none'`). The starter designs live in the backend's `templates/`: Royal Marigold and Sage & Linen (ported from the old React designs) and Saffron Ghat (2026-12-07, written as HTML; it covers the feature list of the owner's reference invitation with original artwork: opening temple doors, synthesised tanpura music, swipeable event cards, an embedded venue map, meet the couple, RSVP link, things to know, Instagram/live-stream links), and Starlit Mandir (2026-12-07, the owner asked for the look, components and animations of the reference invitation: the same scene sequence, palette, free Google Fonts and kinds of motion, with all-new SVG artwork and text: an aurora sky over a hilltop temple with parallax, a purple damask invitation with a kalash medallion, gold oval frames with bows for events (a photo or a coloured motif), a paper map card, an envelope that opens, a pink "meet the couple" room with a golden shrine, a photo strip, a scalloped RSVP seal, illustrated notes, a jharokha whose shutters open, a countdown in a dotted night forest, and a synthesised music-box tune that starts on the first tap). Guide: backend `templates/README.md`.
+- **The admin is its own site (Phase 11):** a static Vite + React SPA on Cloudflare Workers (`Trackbud-admin`), no server rendering. The Worker proxies `/api/*` to the API so cookies stay first-party. Admins sign in on it separately from the website.
 - **Invitations live on subdomains**, `https://<slug>.<site>/` (owner's choice, e.g. `https://raj-khushi-wedding.xyz.com/`). Old `/i/<slug>` links redirect. Production needs wildcard DNS and a wildcard domain on Vercel.
 
 ## 5. Waiting on the owner
 
-1. ~~**Say yes or no to merging into `main`**~~ Done 2026-12-11: merged in both repos.
+1. ~~**Say yes or no to merging into `main`**~~ Done 2026-12-11: merged in both repos (Phases 9–10).
+   - **Phase 11:** say yes or no to pushing `phase-11-admin-app` in all three repos, and separately to merging it into `main`.
+   - **Deploy the admin app** (`Trackbud-admin/README.md` → "Deploying to Cloudflare"): `pnpm exec wrangler login` then `pnpm deploy`, or connect the repo in Workers Builds; set `API_URL` (the API's public URL) and the `VITE_*` build variables; optionally a custom domain. Then set the API's `ADMIN_URL` and the website's `NEXT_PUBLIC_ADMIN_URL` to its URL, and the same new `CATALOG_REVALIDATE_SECRET` on the API and the website.
 2. **Razorpay:**
    - ~~add test keys and make one test payment~~ Done 2026-12-07 with test keys: a full checkout through Razorpay test Netbanking ("Success") made the order PAID and opened the editor; "Failure" left the order unpaid with Razorpay's retry screen. **Refunds are refused by Razorpay** ("invalid request sent", even for an empty-body refund of a captured test payment), so it's an account setting, not our code: try a refund of a test payment in the Razorpay dashboard, and ask Razorpay support if that fails too;
    - turn on automatic capture;
@@ -149,8 +164,8 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
 | Direct calls to the `onrender.com` address | They can choose the IP the rate limiter sees. Accepted for now. |
 | Unknown design or category URLs | Show the not-found page with HTTP 200 + `noindex` (Cache Components streams the shell first). A hard 404 would need a check in `proxy.ts`. |
 | Back/forward cache | Off on all pages, because the header's account button reads cookies. Low priority. |
-| Catalog edits made straight through the API | Don't refresh the site's cache until it expires (minutes). Edit in `/admin` instead (it calls the `refreshCatalog()` Server Action). |
-| Frontend tests | Playwright since 10a: 20 browser tests in `e2e/` (sign-out regression, header highlight, account menu, phone width; since 10b the dashboard tabs, profile, password change, the delete dialog and a receipt, including the print view; since 10c an admin suspending and reactivating a customer; since 10d an admin taking a link offline, with the guest page and the owner's notice, and putting it back; since 10e the show-password button, on desktop and phone). Still missing: browse → buy → edit → publish, and component tests for the form generator. |
+| Catalog edits and the website's cache | Since Phase 11 the API asks the website to expire its catalog cache after every design change (`CatalogCacheService` → `/internal/catalog-revalidate`). Best effort: if that call fails, or `CATALOG_REVALIDATE_SECRET` isn't set, changes show when the cache expires (minutes). |
+| Frontend tests | Playwright since 10a: 17 browser tests in `e2e/` (sign-out regression, header highlight, account menu, phone width; since 10b the dashboard tabs, profile, password change, the delete dialog and a receipt, including the print view; since 10e the show-password button, on desktop and phone; since Phase 11 the Admin link and the `/admin` redirect). The admin tests (suspend/reactivate, taking a link offline) moved to `Trackbud-admin/e2e` (12 tests). Still missing: browse → buy → edit → publish, and component tests for the form generator. |
 | Not built (by choice) | RSVP form and list, partial refunds, a block-based design builder, version history for design pages, guest page-view counts. (Role changes and self-service deletion were added in Phase 10.) |
 
 ## 7. Gotchas (this machine and toolchain)
@@ -168,6 +183,9 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
 - **Don't `git stash` under a running `next dev`.** Files disappearing and coming back left its module graph stale: a signed-in `/dashboard` answered 404 until the dev server was restarted.
 - **A `nest start --watch` can stay alive without serving.** If its app crashes (for example while the Prisma client is being regenerated), the watcher waits for a file change and nothing listens on :4000. Check with `curl http://localhost:4000/v1/health`; touch a source file or start a fresh `pnpm start:dev`. Stop the backend before `pnpm db:generate` to avoid this.
 - **Stopping a background `pnpm start` leaves the server running.** Stopping the shell that ran `pnpm start` / `pnpm start:dev` can leave the `node … next start` (or `dist/main`) child listening. Find it with `Get-NetTCPConnection -LocalPort 3000 -State Listen` and check its command line and start time before stopping it, so you only stop your own.
+- **Stopping a background `pnpm start:dev` leaves the `nest start --watch` parent running too**, not just `dist/main`. An orphaned watcher restarts its own copy of the API and fights the new one (502s from the proxies, a restart loop with exit code 0xC0000142). Check for other `nest start --watch` processes (command line and start time) and stop the stale one.
+- **Don't run the website's and the admin app's browser tests at the same time:** both delete every `@e2e.test` account when they finish.
+- **Run browser tests with nothing else going on.** On 2026-12-11 the API restarted while backend checks ran alongside a website run (`ECONNREFUSED` in the site log), and once the site's `/api` proxy got an `ECONNRESET` from the API; both show up as "Something went wrong on our side" in a test. If a failure shows that message, look for `Failed to proxy` in the site's output and rerun before debugging.
 - **The owner may already have `next dev` running on :3000.** A second one exits with "Another next dev server is already running". Reuse it.
 - **Versions newer than your training data:** Next 16, Nest 12, Prisma 7.10.1 (pinned), Tailwind 4, pnpm 11. Read the bundled docs; see CLAUDE.md.
 
@@ -183,4 +201,4 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
 2. ~~**Merge into `main`** in both repos, and push `main`~~ Done 2026-12-11.
 3. **Extend the frontend tests** (set up in 10a): a Playwright smoke test of browse → buy → edit → publish, with the Razorpay popup stubbed.
 4. **Help the owner through deployment** (§5) and check the client IP.
-5. **Optional features**, if the owner wants them: an RSVP form and list for invitations (PLAN.md §5 "Later"), more designs (admins add them in `/admin/templates/new`; see the backend's `templates/README.md`), partial refunds.
+5. **Optional features**, if the owner wants them: an RSVP form and list for invitations (PLAN.md §5 "Later"), more designs (admins add them in the admin app at `/templates/new`; see the backend's `templates/README.md`), partial refunds.

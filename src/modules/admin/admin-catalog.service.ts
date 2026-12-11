@@ -1,6 +1,7 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AdminAuditService } from '../audit/admin-audit.service.js';
+import { CatalogCacheService } from '../templates/catalog-cache.service.js';
 import type { UpdateTemplateInput } from './admin.schemas.js';
 
 /**
@@ -18,6 +19,7 @@ export class AdminCatalogService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AdminAuditService,
+    private readonly catalogCache: CatalogCacheService,
   ) {}
 
   async updateTemplate(
@@ -60,5 +62,6 @@ export class AdminCatalogService {
       adminId,
       fields: Object.keys(input),
     });
+    await this.catalogCache.expire('template.update');
   }
 }

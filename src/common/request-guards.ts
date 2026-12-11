@@ -33,19 +33,20 @@ export function jsonSizeGuard(
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /**
- * Refuses state-changing requests sent by a browser from any origin but the
- * site's own. Invitations live on subdomains of the site, which count as
- * "same-site" for SameSite cookies, so this closes that gap.
+ * Refuses state-changing requests sent by a browser from any origin but our
+ * own apps (the website and the admin app). Invitations live on subdomains
+ * of the site, which count as "same-site" for SameSite cookies, so this
+ * closes that gap.
  *
  * Requests without an Origin header (server-to-server: the Next.js server,
  * Razorpay webhooks, tests) are allowed; browsers always send Origin on
  * cross-origin writes. Sandboxed pages send "null", which is refused.
  */
-export function sameOriginWrites(frontendUrl: string) {
-  const allowed = new URL(frontendUrl).origin;
+export function sameOriginWrites(appUrls: readonly string[]) {
+  const allowed = new Set(appUrls.map((url) => new URL(url).origin));
   return (req: Request, res: Response, next: NextFunction): void => {
     const origin = req.headers.origin;
-    if (SAFE_METHODS.has(req.method) || !origin || origin === allowed) {
+    if (SAFE_METHODS.has(req.method) || !origin || allowed.has(origin)) {
       return next();
     }
     res.status(403).json({

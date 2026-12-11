@@ -12,11 +12,12 @@ A website that sells **editable online wedding invitation templates**. Couples p
 
 **Roles**
 - **User:** browses, buys, edits and publishes invitations, and manages them from a dashboard.
-- **Admin:** manages the catalog (names, prices, visibility), orders and refunds, and customers, at `/admin`, and adds new designs there as single HTML pages (Phase 9).
+- **Admin:** manages the catalog (names, prices, visibility), orders and refunds, customers and invitation links in the admin app (its own site since Phase 11), and adds new designs there as single HTML pages (Phase 9).
 
 **Repos**
 - Frontend: `Wedding-Card` (Next.js)
 - Backend: `Wedding-card-backend` (NestJS + PostgreSQL + Cloudflare R2)
+- Admin app: `Trackbud-admin` (Vite + React SPA on Cloudflare Workers, Phase 11)
 
 ---
 
@@ -68,6 +69,14 @@ Browser ──► Next.js (Wedding-Card)
               │                          ──► Cloudflare R2 (presigned URLs)
               │                          ──► Razorpay API
               ◄── Razorpay webhook (/webhooks/razorpay)
+
+Admin's browser ──► Admin app (Trackbud-admin: static SPA on a Cloudflare Worker)
+              │  /api/*  proxied by the Worker (same-origin again)
+              ▼
+           NestJS (same API; /v1/admin/* needs the ADMIN role)
+              │  after design changes: POST <website>/internal/catalog-revalidate
+              ▼
+           Next.js expires its catalog cache (tag "templates")
 
 Browser ──► R2 (direct upload with presigned PUT; files served from the CDN domain)
 ```
@@ -279,7 +288,7 @@ All routes are prefixed `/v1`. 🔓 = public, 🔒 = logged in, 👑 = admin.
 | PUT | `/media/local/:id?token=` | 🔓 dev only: the local stand-in for the R2 PUT (HMAC token) |
 | GET | `/media/files/*key` | 🔓 dev only: serves confirmed local uploads and template assets |
 
-Every state-changing request whose `Origin` header isn't `FRONTEND_URL` gets 403 `FORBIDDEN_ORIGIN` (requests without `Origin`, such as webhooks and server calls, pass).
+Every state-changing request whose `Origin` header isn't `FRONTEND_URL` or `ADMIN_URL` gets 403 `FORBIDDEN_ORIGIN` (requests without `Origin`, such as webhooks and server calls, pass).
 
 **Ops:** `GET /health` 🔓
 
@@ -303,17 +312,29 @@ Every state-changing request whose `Origin` header isn't `FRONTEND_URL` gets 403
 | `/dashboard/orders/[id]` | Dynamic, noindex | Printable receipt ("Download PDF" = the print dialog) |
 | `/dashboard/account` | Dynamic, noindex | Profile (name, phone, email change) |
 | `/dashboard/account/security` | Dynamic, noindex | Password, signed-in devices, delete account |
-| `/admin`, `/admin/orders[/id]`, `/admin/users[/id]`, `/admin/templates[/id]`, `/admin/invitations[/id]`, `/admin/activity` | Dynamic, noindex | Admin dashboard (404 for non-admins): overview, orders and refunds, customers (filters, CSV, account actions), designs, invitation links (take offline / put back online), the activity log |
+| `/admin/*` | Redirect (307) | Old admin links: sent to the admin app at the same path without `/admin` (Phase 11) |
+| `/internal/catalog-revalidate` | Route handler (POST) | Called by the API after design changes (bearer `CATALOG_REVALIDATE_SECRET`); expires the catalog cache. 404 when no secret is set |
 | `https://<slug>.<invite host>/` | Route handler (`app/invite-page/[slug]`, via `proxy.ts`), noindex default | The published invitation, streamed from the API |
 | `/i/[slug]` | Redirect | Old links redirect to the subdomain |
 | `/invite-og/[slug]` | Route handler | The share picture (og:image) of a published invitation |
-| `/admin/templates/new` | Dynamic, noindex | Add a design: paste or open HTML, check, preview, create |
 
 **Editor playground**
 - **Desktop:** a form panel on the left, built from the schema sections as an accordion, and a live preview on the right with a mobile/desktop toggle. **Mobile:** tabs to switch between Edit and Preview.
 - Autosave 1.2 seconds after the user stops typing (debounced `PATCH`), with a "Saved / Saving…" indicator.
 - Image fields use compress → presign → upload → confirm, with a progress bar.
 - A Publish dialog lets the user pick a slug (with an availability check), then shows a copy-link button and WhatsApp share.
+
+**Admin app routes** (`Trackbud-admin`, a client-rendered SPA, all noindex; signed out → `/login`, non-admins see an explanation)
+
+| Route | Notes |
+|---|---|
+| `/login` | Admin sign-in (email and password; password resets happen on the website) |
+| `/` | Overview: stat tiles, 30-day sales chart with a table view, sales by design |
+| `/orders`, `/orders/:id` | Orders with status filters and search; detail with refund |
+| `/users`, `/users/:id` | Customers: filters, sort, search, CSV; account actions (suspend, reactivate, sign out everywhere, emails, role, delete) |
+| `/templates`, `/templates/new`, `/templates/:id` | Designs: catalog fields, add a design (paste or open HTML, check, preview, create), replace the page, files and catalog picture, delete |
+| `/invitations`, `/invitations/:id` | Invitation links: live/draft/offline filters, take offline / put back online, sandboxed preview |
+| `/activity` | The admin activity log |
 
 ---
 
@@ -324,6 +345,8 @@ Every state-changing request whose `Origin` header isn't `FRONTEND_URL` gets 403
 NODE_ENV=development
 PORT=4000
 FRONTEND_URL=http://localhost:3000
+ADMIN_URL=http://localhost:5173   # the admin app's URL: allowed by CORS and the Origin check (empty = no admin app)
+CATALOG_REVALIDATE_SECRET=  # ≥ 32 chars, same value as the website's; empty = catalog changes show within minutes
 TRUST_PROXY=loopback
 LOG_FORMAT=                 # json | text (empty = json in production)
 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/wedding
@@ -356,6 +379,16 @@ NEXT_PUBLIC_SITE_URL=http://localhost:3000
 API_URL=http://localhost:4000      # used by the /api rewrite and server components
 NEXT_PUBLIC_CDN_URL=
 NEXT_PUBLIC_INVITE_HOST=           # must match the API's INVITE_HOST
+NEXT_PUBLIC_ADMIN_URL=http://localhost:5173   # the admin app: the header's Admin link and the /admin redirect
+CATALOG_REVALIDATE_SECRET=         # same value as the API's
+```
+
+**Admin app** (`Trackbud-admin`): `.env.local` for the build (public values only) and `.dev.vars` / the Worker's variables for the proxy
+```
+VITE_SITE_URL=http://localhost:3000    # the website (links to designs, "Open the website")
+VITE_SITE_NAME=Wedding Card
+VITE_INVITE_HOST=                       # must match the API's INVITE_HOST (empty = the site host without www.)
+API_URL=http://localhost:4000           # where /api/* goes: the Vite dev server and the Worker (wrangler.jsonc vars or the dashboard)
 ```
 
 ---
@@ -739,12 +772,29 @@ Asked by the owner after 10d: every password field gets an eye icon that shows w
 - **Phone number is optional** and only used on receipts and to pre-fill checkout.
 - **No guest analytics (page views) in this phase.** Counting views would change the Privacy Policy and the "no tracking" promise of the sandbox. It's a separate decision for later.
 
+### Phase 11 — The admin app moves to its own repo ✅ (2026-12-11)
+Asked by the owner: move the admin out of the website into `Trackbud-admin`, deployable on Cloudflare Workers and Pages, with no server rendering (Vite + React).
+- [x] `Trackbud-admin`: Vite 8 + React 19 + TypeScript, React Router 7 (lazy page chunks), TanStack Query, Tailwind 4 and the same shadcn `base-nova` components and theme as the website
+- [x] Every admin page ported with the same features: overview, orders and refunds, customers, designs (including add a design, replace the page, files), invitation links, activity. Paths lose the `/admin` prefix
+- [x] Its own sign-in page (`/login?next=`); signed-out visitors are sent there, non-admins get an explanation
+- [x] Cloudflare: `wrangler.jsonc` (Static Assets from `dist/`, SPA fallback) and `worker/index.ts`, which proxies `/api/*` to `API_URL` so the auth cookies stay first-party; security headers in `public/_headers` (no CSP, because design previews inherit it)
+- [x] API: `ADMIN_URL` joins `FRONTEND_URL` in CORS and the Origin check
+- [x] API: `CatalogCacheService` tells the website to expire its catalog cache after design changes (replaces the website's `refreshCatalog` Server Action); the website's `/internal/catalog-revalidate` checks `CATALOG_REVALIDATE_SECRET`
+- [x] Website: admin pages, components and tests removed; the header's Admin link goes to `NEXT_PUBLIC_ADMIN_URL`; `/admin/...` redirects there
+- [x] Tests: the admin Playwright tests moved to `Trackbud-admin/e2e` (sign-in, suspend/reactivate, links, a catalog edit seen on the website, the layout on desktop and phone); the website keeps a header test for the Admin link and the redirect
+
+> **Notes (Phase 11):**
+> - Sign-in is per site: the admin signs in on the admin app. Locally the two share cookies (both on `localhost`), in production they don't (different hosts), which is intended.
+> - Password resets and email confirmation still happen on the website; the admin app's sign-in page links there.
+> - The deploy steps are in `Trackbud-admin/README.md`: `pnpm deploy` (or Workers Builds from GitHub), then set `API_URL` and the `VITE_*` build variables, and add the admin URL to the API's `ADMIN_URL` and the website's `NEXT_PUBLIC_ADMIN_URL`.
+
 ---
 
 ## 10. Testing strategy
 
-- **Backend (done):** unit tests (145 after Phase 10d) for auth, signatures, `schemaToZod`, the template engine (escaping, static checks, CSP), logging and more; e2e tests (151 after Phase 10d, Vitest + Supertest against the local database) for auth, templates, orders and webhooks, the editor and uploads, publishing, hardening, the admin API, and HTML designs (admin flow, rendered pages and their CSP, previews, reserved links, the Origin check), the account area, admin customer management and invitation links.
-- **Frontend:** Playwright (`e2e/`, 20 tests after Phase 10e) covers sign-in and account switching, the header, the account area and receipts, admin suspend/reactivate, taking a link offline and back online, and the show-password button. Still to do: component tests for the form generator, and the main path: browse → buy → (Razorpay stubbed or test mode) → edit → publish.
+- **Backend (done):** unit tests (149 after Phase 11) for auth, signatures, `schemaToZod`, the template engine (escaping, static checks, CSP), logging and more; e2e tests (152 after Phase 11, Vitest + Supertest against the local database) for auth, templates, orders and webhooks, the editor and uploads, publishing, hardening, the admin API, and HTML designs (admin flow, rendered pages and their CSP, previews, reserved links, the Origin check), the account area, admin customer management and invitation links.
+- **Frontend:** Playwright (`e2e/`, 17 tests after Phase 11) covers sign-in and account switching, the header (including the Admin link and the old `/admin` redirect), the account area and receipts, and the show-password button.
+- **Admin app:** Playwright (`Trackbud-admin/e2e/`, 12 tests) covers sign-in (admins, non-admins, wrong password, `next`), suspend/reactivate, taking a link offline and back online, a catalog edit showing on the website, and the layout on desktop and a phone. Still to do: component tests for the form generator, and the main path: browse → buy → (Razorpay stubbed or test mode) → edit → publish.
 - Use Razorpay **test mode** keys everywhere until launch.
 
 ## 11. Risks & notes
@@ -758,10 +808,12 @@ Asked by the owner after 10d: every password field gets an eye icon that shows w
 
 ## 12. What's next
 
-Phases 0–10 are built (Phase 10: bug fixes and navigation, the customer account area, admin customer management and invitation links). The remaining work, in order (details in HANDOFF.md §5–§8):
+Phases 0–11 are built (Phase 10: bug fixes and navigation, the customer account area, admin customer management and invitation links; Phase 11: the admin app on its own). The remaining work, in order (details in HANDOFF.md §5–§8):
 
 **Owner's steps**
-- [ ] Approve merging the phase branches into `main` (the Phase 9 branch is pushed; Render deploys from `main`)
+- [x] Approve merging the phase branches into `main` (done 2026-12-11 for Phases 9–10)
+- [ ] Approve pushing and merging `phase-11-admin-app` (all three repos)
+- [ ] Deploy the admin app to Cloudflare (`Trackbud-admin/README.md`) and set `ADMIN_URL`, `NEXT_PUBLIC_ADMIN_URL` and `CATALOG_REVALIDATE_SECRET`
 - [ ] Razorpay: ~~test keys → one test payment~~ (done 2026-12-07) → fix refunds on the Razorpay account → webhook (including refund events) → live keys after activation
 - [ ] Cloudflare R2 bucket, token, custom domain and CORS; SMTP provider
 - [ ] Deploy (backend README → "Deploying") and check the client IP in the Render logs
@@ -774,6 +826,7 @@ Phases 0–10 are built (Phase 10: bug fixes and navigation, the customer accoun
 - [x] **Phase 10c** (2026-12-11): admin activity log, then customer management: active/suspended/unverified/deleted filters, suspend and reactivate, sign out everywhere, password-reset email, role changes, CSV export
 - [x] **Phase 10d** (2026-12-11): admin invitation links: every link with live/draft/offline filters, take offline and put back online (guest page answers 410), owner notified; suspension can take a customer's links offline too
 - [x] **Phase 10e** (2026-12-11): an eye button on every password field to show what was typed
+- [x] **Phase 11** (2026-12-11): the admin moved to its own Vite + React app (`Trackbud-admin`) for Cloudflare Workers
 - [ ] Fix the dev-only instant-navigation/prerender warnings on `/`, `/templates/[slug]`, `/templates/category/[category]` and `/templates/royal-marigold/preview` (HANDOFF.md §6)
 - [ ] Frontend tests: Playwright smoke test of the main path (browse → buy → edit → publish); component tests for the form generator
 - [ ] Optional, if wanted: RSVP form and list, more designs, partial refunds, guest page-view counts (needs a Privacy Policy change)

@@ -21,6 +21,11 @@ export function configureApp(app: NestExpressApplication): void {
   const config = app.get<ConfigService<Env, true>>(ConfigService);
 
   const nodeEnv = config.get('NODE_ENV', { infer: true });
+  // Our own browser apps: the website and (if configured) the admin app.
+  const appUrls = [
+    config.get('FRONTEND_URL', { infer: true }),
+    config.get('ADMIN_URL', { infer: true }),
+  ].filter((url): url is string => Boolean(url));
   app.useLogger(new AppLogger(config.get('LOG_FORMAT', { infer: true })));
 
   // So req.ip is the real client behind the Next.js rewrite or a load balancer.
@@ -41,8 +46,8 @@ export function configureApp(app: NestExpressApplication): void {
   app.use(jsonSizeGuard);
   app.useBodyParser('json', { limit: '1mb' });
   // Same-site requests can come from invitation subdomains, so SameSite
-  // cookies alone aren't a CSRF defence any more: writes must come from the site.
-  app.use(sameOriginWrites(config.get('FRONTEND_URL', { infer: true })));
+  // cookies alone aren't a CSRF defence any more: writes must come from our apps.
+  app.use(sameOriginWrites(appUrls));
 
   // Routes are served as /v1/...; a later v2 can live next to it.
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
@@ -69,11 +74,11 @@ export function configureApp(app: NestExpressApplication): void {
 
   app.useGlobalFilters(new AllExceptionsFilter());
 
-  // The browser reaches the API through the Next.js /api rewrite (same
-  // origin), so CORS is only a fallback. It allows the frontend's origin and
-  // nothing else.
+  // Browsers reach the API through a same-origin /api proxy (the Next.js
+  // rewrite, or the admin app's Cloudflare Worker), so CORS is only a
+  // fallback. It allows our apps' origins and nothing else.
   app.enableCors({
-    origin: config.get('FRONTEND_URL', { infer: true }),
+    origin: appUrls.map((url) => new URL(url).origin),
     credentials: true,
     exposedHeaders: ['X-Request-Id'],
   });

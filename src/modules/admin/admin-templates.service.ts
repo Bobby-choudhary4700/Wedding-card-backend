@@ -17,6 +17,7 @@ import {
   analyzeTemplate,
   type CompiledTemplate,
 } from '../templates/template-html.js';
+import { CatalogCacheService } from '../templates/catalog-cache.service.js';
 import type { TemplateManifest } from '../templates/template-manifest.js';
 import { TemplatePagesService } from '../templates/template-pages.service.js';
 import { schemaToZod } from '../templates/template-schema.js';
@@ -82,6 +83,7 @@ export class AdminTemplatesService {
     private readonly pages: TemplatePagesService,
     private readonly assets: TemplateAssetsService,
     private readonly audit: AdminAuditService,
+    private readonly catalogCache: CatalogCacheService,
   ) {}
 
   async check(html: string, templateId?: string): Promise<TemplateCheckResult> {
@@ -274,6 +276,7 @@ export class AdminTemplatesService {
       adminId,
       invitations: invitations.length,
     });
+    await this.catalogCache.expire('template.replace_html');
   }
 
   /** Deletes a design nobody has ordered (a mistake, or a test). */
@@ -309,6 +312,7 @@ export class AdminTemplatesService {
     });
     await this.media.deleteFiles(t.assets.map((a) => a.key));
     this.logger.log(`Design ${t.slug} deleted`, { templateId: id, adminId });
+    await this.catalogCache.expire('template.delete');
   }
 
   private async compileOrThrow(html: string): Promise<CompiledTemplate> {
