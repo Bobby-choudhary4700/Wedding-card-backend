@@ -71,7 +71,7 @@ Next: the owner's steps in §5 (push/merge Phase 11, deploy the admin app, Razor
 
 ## 2. Git state (three repos)
 
-| | Backend (`Wedding-card-backend`) | Frontend (`Wedding-Card`) | Admin app (`Trackbud-admin`) |
+| | Backend (`Wedding-card-backend`) | Frontend (`Wedding-Card`) | Admin app (folder `Trackbud-admin`, GitHub `WedingCard-admin` since 2026-12-12) |
 |---|---|---|---|
 | Current branch | `phase-11b-admin-account` (docs only) | `phase-11b-admin-account` (docs only) | `phase-11b-admin-account` |
 | Phase 9 commit | `d8904b5` Phase 9: HTML designs managed by admins… | `822c428` Phase 9: admin design workbench… | — |

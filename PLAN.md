@@ -17,7 +17,7 @@ A website that sells **editable online wedding invitation templates**. Couples p
 **Repos**
 - Frontend: `Wedding-Card` (Next.js)
 - Backend: `Wedding-card-backend` (NestJS + PostgreSQL + Cloudflare R2)
-- Admin app: `Trackbud-admin` (Vite + React SPA on Cloudflare Workers, Phase 11)
+- Admin app: `Trackbud-admin` folder, GitHub repo `WedingCard-admin` (Vite + React SPA on Cloudflare Workers, Phase 11)
 
 ---
 

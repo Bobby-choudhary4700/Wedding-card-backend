@@ -18,8 +18,10 @@ There are two roles: `USER` and `ADMIN`. Admins work in the **admin app**, a sep
 Online Wedding/            (plain folder, not a git repo)
 ├── Wedding-Card/          Frontend repo  → github.com/Bobby-choudhary4700/Wedding-Card
 ├── Wedding-card-backend/  Backend repo   → github.com/Bobby-choudhary4700/Wedding-card-backend
-└── Trackbud-admin/        Admin app repo → github.com/Bobby-choudhary4700/Trackbud-admin
+└── Trackbud-admin/        Admin app repo → github.com/Bobby-choudhary4700/WedingCard-admin
 ```
+
+The admin repo was renamed on GitHub to `WedingCard-admin` (2026-12-12); the local folder is still `Trackbud-admin`.
 
 These are **three independent git repos**, each versioned on its own. Run git commands inside the repo you changed, and commit each repo separately. Do not create a monorepo or a shared package unless the user asks.
 
