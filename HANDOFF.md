@@ -10,7 +10,7 @@ _Last updated: 2026-12-11. Update this file at the end of every working session.
 
 ## 1. Where things stand
 
-Build phases 0 to 11 (PLAN.md §9) are **done in code, tested, and committed**. Phase 11 (2026-12-11) moved the admin out of the website into its own Vite + React app, `Trackbud-admin`, for Cloudflare Workers; **everything is on `main` on GitHub in all three repos** (merged 2026-12-11 with the owner's yes, §2). Nothing has been deployed.
+Build phases 0 to 11b (PLAN.md §9) are **done in code, tested, and committed**. Phase 11 (2026-12-11) moved the admin out of the website into its own Vite + React app, `Trackbud-admin` (GitHub `WedingCard-admin`), for Cloudflare Workers; Phase 11b added My account to it. **Everything is on `main` on GitHub in all three repos** (Phase 11b merged 2026-12-12 with the owner's yes, §2). Nothing has been deployed.
 
 What works end to end locally:
 - **The public site:** home page, catalog and design pages, with SEO and legal pages.
@@ -65,22 +65,22 @@ PLAN.md §9 "Phase 10" has the full plan in four steps, 10a → 10d, with the ca
 - website: the admin pages are gone; the header's Admin link opens `NEXT_PUBLIC_ADMIN_URL`, and old `/admin/...` links redirect there;
 - PLAN.md Phase 11 has the details and notes.
 
-**Phase 11b is done** (2026-12-11, asked by the owner: admins couldn't change their email or password in the admin app). A **My account** page (`/account`, the admin's name in the header) changes the admin's own email (confirmed through a link to the new address) and password, using the API's existing `/users/me/*` endpoints. Customers' accounts are unchanged (the owner chose this; an admin still only sends a customer a reset email). On branch `phase-11b-admin-account` in all three repos (the API and website repos only have doc changes), **pushed 2026-12-12, not merged into `main`**.
+**Phase 11b is done** (2026-12-11, asked by the owner: admins couldn't change their email or password in the admin app). A **My account** page (`/account`, the admin's name in the header) changes the admin's own email (confirmed through a link to the new address) and password, using the API's existing `/users/me/*` endpoints. Customers' accounts are unchanged (the owner chose this; an admin still only sends a customer a reset email). Merged into `main` in all three repos on 2026-12-12 (branch `phase-11b-admin-account`; the API and website repos only had doc changes). The Cloudflare Worker was renamed `wedingcard-admin` at the same time, to match the repo.
 
-Next: the owner's steps in §5 (push/merge Phase 11, deploy the admin app, Razorpay, R2, SMTP, deploying), then the engineering list in PLAN.md §12.
+Next: the owner's steps in §5 (deploy the admin app, Razorpay, R2, SMTP, deploying), then the engineering list in PLAN.md §12.
 
 ## 2. Git state (three repos)
 
 | | Backend (`Wedding-card-backend`) | Frontend (`Wedding-Card`) | Admin app (folder `Trackbud-admin`, GitHub `WedingCard-admin` since 2026-12-12) |
 |---|---|---|---|
-| Current branch | `phase-11b-admin-account` (docs only) | `phase-11b-admin-account` (docs only) | `phase-11b-admin-account` |
+| Current branch | `main` | `main` | `main` |
 | Phase 9 commit | `d8904b5` Phase 9: HTML designs managed by admins… | `822c428` Phase 9: admin design workbench… | — |
 | Phase 11 commit (2026-12-11) | "Phase 11: admin app origin and catalog cache expiry" | "Phase 11: the admin moves to its own app" | "Phase 11: the admin app (Vite + React on Cloudflare Workers)" |
-| `main` on GitHub | Every phase up to 11 (fast-forwarded on 2026-12-11) | Every phase up to 11 (pull request #1 for 10e, then Phase 11 fast-forwarded on 2026-12-11) | Phase 11 (fast-forwarded on 2026-12-11) |
-| Pushed? | Every branch up to `phase-10e-show-password`, and `phase-11-admin-app` (2026-12-11) | Every branch up to `phase-10e-show-password`, and `phase-11-admin-app` (2026-12-11) | `phase-11-admin-app` (2026-12-11) |
+| `main` on GitHub | Every phase up to 11b (fast-forwarded 2026-12-11 and 2026-12-12) | Every phase up to 11b (pull request #1 for 10e, then Phases 11 and 11b fast-forwarded) | Phases 11 and 11b (fast-forwarded 2026-12-11 and 2026-12-12) |
+| Pushed? | Every branch up to `phase-10e-show-password`, `phase-11-admin-app`, `phase-11b-admin-account` | Every branch up to `phase-10e-show-password`, `phase-11-admin-app`, `phase-11b-admin-account` | `phase-11-admin-app`, `phase-11b-admin-account` |
 
 - **Branches:** there is one branch per phase (`phase-0-setup` … `phase-8-admin`, then `phase-9-html-templates`), and each starts from the previous one. Phase 10 continues this with one branch per step (`phase-10a-nav-fixes`, …). On GitHub: the Phase 9 branch (all earlier phases) and the newest Phase 10 branch.
-- **`main`:** merged on 2026-12-11 with the owner's yes (Phases 9–10, then Phase 11 in all three repos). The Render Blueprint deploys from `main`; the admin app deploys to Cloudflare from `Trackbud-admin`'s `main`. New work goes on a new branch from `main`; still don't merge or push to `main` without the owner's explicit yes for that change.
+- **`main`:** merged with the owner's yes (Phases 9–10 and 11 on 2026-12-11, Phase 11b on 2026-12-12, in all three repos). The Render Blueprint deploys from `main`; the admin app deploys to Cloudflare (Worker `wedingcard-admin`) from `WedingCard-admin`'s `main`. New work goes on a new branch from `main`; still don't merge or push to `main` without the owner's explicit yes for that change.
 - **Commits:** end them with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`, and commit each repo separately.
 
 ## 3. Local environment
