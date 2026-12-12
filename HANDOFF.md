@@ -65,7 +65,7 @@ PLAN.md §9 "Phase 10" has the full plan in four steps, 10a → 10d, with the ca
 - website: the admin pages are gone; the header's Admin link opens `NEXT_PUBLIC_ADMIN_URL`, and old `/admin/...` links redirect there;
 - PLAN.md Phase 11 has the details and notes.
 
-**Phase 11b is done** (2026-12-11, asked by the owner: admins couldn't change their email or password in the admin app). A **My account** page (`/account`, the admin's name in the header) changes the admin's own email (confirmed through a link to the new address) and password, using the API's existing `/users/me/*` endpoints. Customers' accounts are unchanged (the owner chose this; an admin still only sends a customer a reset email). On branch `phase-11b-admin-account` (the API and website repos only have these doc changes), **not pushed yet**.
+**Phase 11b is done** (2026-12-11, asked by the owner: admins couldn't change their email or password in the admin app). A **My account** page (`/account`, the admin's name in the header) changes the admin's own email (confirmed through a link to the new address) and password, using the API's existing `/users/me/*` endpoints. Customers' accounts are unchanged (the owner chose this; an admin still only sends a customer a reset email). On branch `phase-11b-admin-account` in all three repos (the API and website repos only have doc changes), **pushed 2026-12-12, not merged into `main`**.
 
 Next: the owner's steps in §5 (push/merge Phase 11, deploy the admin app, Razorpay, R2, SMTP, deploying), then the engineering list in PLAN.md §12.
 
