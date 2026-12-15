@@ -171,7 +171,8 @@ Full design: PLAN.md §4.2.
 
 ## Payments in code
 
-- **Never trust client amounts.** `OrdersService.createCheckout` copies `template.priceInPaise` into the order. The body accepts only `templateSlug`.
+- **Never trust client amounts.** `OrdersService.createCheckout` charges `effectivePrice(template)` (the usual price, or the sale price while an admin-set discount is on) and records the offer on the order. The body accepts only `templateSlug`.
+- **Discounts (Phase 12):** the one pricing rule is `effectivePrice()` in the backend's `src/modules/templates/pricing.ts`; the public catalog's `price` and checkout both use it, so never compute a sale price anywhere else on the server. The website shows prices with `PriceTag` (`@/components/templates/price-tag`); the checkout panel compares the API's amount with the one the page showed and asks the customer to confirm a change.
 - All Razorpay API calls go through the injectable `PaymentGateway` (`src/modules/payments/razorpay.gateway.ts`). e2e tests override it with `FakePaymentGateway` (`test/utils/test-app.ts`), so tests never call Razorpay.
 - Signatures: `isValidPaymentSignature` / `isValidWebhookSignature` (`signatures.ts`). Webhooks are checked against `req.rawBody`, which needs `rawBody: true` in `NestFactory.create` (main.ts) and in the test app.
 - `OrdersService.fulfil` is the **only** place an order becomes PAID. It's a single transaction with a conditional `updateMany`, so it's idempotent and safe under concurrency. Reuse it; never mark orders paid elsewhere.

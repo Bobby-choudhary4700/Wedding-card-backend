@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-11. Update this file at the end of every working session._
+_Last updated: 2026-12-15. Update this file at the end of every working session._
 
 > Copied in all three repos (`Wedding-Card`, `Wedding-card-backend` and `Trackbud-admin`), like PLAN.md. Change all copies together.
 
@@ -10,7 +10,7 @@ _Last updated: 2026-12-11. Update this file at the end of every working session.
 
 ## 1. Where things stand
 
-Build phases 0 to 11b (PLAN.md §9) are **done in code, tested, and committed**. Phase 11 (2026-12-11) moved the admin out of the website into its own Vite + React app, `Trackbud-admin` (GitHub `WedingCard-admin`), for Cloudflare Workers; Phase 11b added My account to it. **Everything is on `main` on GitHub in all three repos** (Phase 11b merged 2026-12-12 with the owner's yes, §2). Nothing has been deployed.
+Build phases 0 to 12 (PLAN.md §9) are **done in code, tested, and committed**; Phase 12 (admin-set discounts, 2026-12-15) is on branch `phase-12-discounts` in all three repos, **not pushed or merged yet** (waiting for the owner's yes). Phase 11 (2026-12-11) moved the admin out of the website into its own Vite + React app, `Trackbud-admin` (GitHub `WedingCard-admin`), for Cloudflare Workers; Phase 11b added My account to it. **Everything is on `main` on GitHub in all three repos** (Phase 11b merged 2026-12-12 with the owner's yes, §2). Nothing has been deployed.
 
 What works end to end locally:
 - **The public site:** home page, catalog and design pages, with SEO and legal pages.
@@ -67,17 +67,23 @@ PLAN.md §9 "Phase 10" has the full plan in four steps, 10a → 10d, with the ca
 
 **Phase 11b is done** (2026-12-11, asked by the owner: admins couldn't change their email or password in the admin app). A **My account** page (`/account`, the admin's name in the header) changes the admin's own email (confirmed through a link to the new address) and password, using the API's existing `/users/me/*` endpoints. Customers' accounts are unchanged (the owner chose this; an admin still only sends a customer a reset email). Merged into `main` in all three repos on 2026-12-12 (branch `phase-11b-admin-account`; the API and website repos only had doc changes). The Cloudflare Worker was renamed `wedingcard-admin` at the same time, to match the repo.
 
-Next: the owner's steps in §5 (deploy the admin app, Razorpay, R2, SMTP, deploying), then the engineering list in PLAN.md §12.
+**Phase 12 is done in code** (2026-12-15, asked by the owner: "implement the discount functionality on the template which is decided by admin"). The owner skipped the options question, so the recommended defaults were used: a **percentage off (1–90%) per design, optional start and end dates, applied automatically to everyone, no coupon codes**. On branch `phase-12-discounts` in all three repos (committed, not pushed):
+- API: discount columns on `Template` (DB check 1–90) and the offer recorded on each `Order` (`listPriceInPaise`, `discountPercent`); one rule, `effectivePrice()` (`src/modules/templates/pricing.ts`), for both the catalog and checkout; validation in `PATCH /admin/templates/:id`; a once-a-minute job expires the website's catalog cache when an offer starts or ends;
+- website: sale price, struck-through usual price and "% off" everywhere a price shows (`PriceTag`), "Offer ends …" on the design page, checkout breakdown and a guard if the price changed since the page loaded, the offer on receipts, Terms §3 and Refund Policy updated;
+- admin app: a Discount section on the design page with a live "customers pay ₹X" preview, sale/scheduled state in the designs list, the discount on order pages and in the activity log.
+PLAN.md Phase 12 has the details.
+
+Next: the owner's yes to push and merge Phase 12, the owner's steps in §5 (deploy the admin app, Razorpay, R2, SMTP, deploying), then the engineering list in PLAN.md §12.
 
 ## 2. Git state (three repos)
 
 | | Backend (`Wedding-card-backend`) | Frontend (`Wedding-Card`) | Admin app (folder `Trackbud-admin`, GitHub `WedingCard-admin` since 2026-12-12) |
 |---|---|---|---|
-| Current branch | `main` | `main` | `main` |
+| Current branch | `phase-12-discounts` (from `main`) | `phase-12-discounts` (from `main`) | `phase-12-discounts` (from `main`) |
 | Phase 9 commit | `d8904b5` Phase 9: HTML designs managed by admins… | `822c428` Phase 9: admin design workbench… | — |
 | Phase 11 commit (2026-12-11) | "Phase 11: admin app origin and catalog cache expiry" | "Phase 11: the admin moves to its own app" | "Phase 11: the admin app (Vite + React on Cloudflare Workers)" |
 | `main` on GitHub | Every phase up to 11b (fast-forwarded 2026-12-11 and 2026-12-12) | Every phase up to 11b (pull request #1 for 10e, then Phases 11 and 11b fast-forwarded) | Phases 11 and 11b (fast-forwarded 2026-12-11 and 2026-12-12) |
-| Pushed? | Every branch up to `phase-10e-show-password`, `phase-11-admin-app`, `phase-11b-admin-account` | Every branch up to `phase-10e-show-password`, `phase-11-admin-app`, `phase-11b-admin-account` | `phase-11-admin-app`, `phase-11b-admin-account` |
+| Pushed? | Every branch up to `phase-10e-show-password`, `phase-11-admin-app`, `phase-11b-admin-account`; **not** `phase-12-discounts` | Every branch up to `phase-10e-show-password`, `phase-11-admin-app`, `phase-11b-admin-account`; **not** `phase-12-discounts` | `phase-11-admin-app`, `phase-11b-admin-account`; **not** `phase-12-discounts` |
 
 - **Branches:** there is one branch per phase (`phase-0-setup` … `phase-8-admin`, then `phase-9-html-templates`), and each starts from the previous one. Phase 10 continues this with one branch per step (`phase-10a-nav-fixes`, …). On GitHub: the Phase 9 branch (all earlier phases) and the newest Phase 10 branch.
 - **`main`:** merged with the owner's yes (Phases 9–10 and 11 on 2026-12-11, Phase 11b on 2026-12-12, in all three repos). The Render Blueprint deploys from `main`; the admin app deploys to Cloudflare (Worker `wedingcard-admin`) from `WedingCard-admin`'s `main`. New work goes on a new branch from `main`; still don't merge or push to `main` without the owner's explicit yes for that change.
@@ -106,9 +112,9 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
 **Testing a payment locally:** in the Razorpay test window, enter any valid-looking mobile number (Razorpay rejects ones like 9999999999), choose **Netbanking**, pick a bank, then press **Success** or **Failure** on the demo bank page. Headless runs need `--disable-popup-blocking`, because the demo bank opens in a popup.
 
 **Checks** (the Commands section in each repo's CLAUDE.md has the full list):
-- **Backend:** `pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e`. Last run (2026-12-11): **149 unit and 152 e2e tests pass.**
-- **Frontend:** `pnpm typecheck && pnpm lint && pnpm build`, then the browser tests `pnpm test:e2e` (Playwright, needs the backend and database). Last run (2026-12-11): all pass, **17 browser tests pass** (against `pnpm build && pnpm start`).
-- **Admin app:** `pnpm typecheck && pnpm lint && pnpm build`, then `pnpm test:e2e` (needs the API, the website and the database). Last run (2026-12-11): all pass, **14 browser tests pass**.
+- **Backend:** `pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e`. Last run (2026-12-15, Phase 12): **153 unit and 156 e2e tests pass.**
+- **Frontend:** `pnpm typecheck && pnpm lint && pnpm build`, then the browser tests `pnpm test:e2e` (Playwright, needs the backend and database). Last run (2026-12-15, Phase 12): all pass, **17 browser tests pass** (against `pnpm dev`, started by the test run).
+- **Admin app:** `pnpm typecheck && pnpm lint && pnpm build`, then `pnpm test:e2e` (needs the API, the website and the database). Last run (2026-12-15, Phase 12): all pass, **15 browser tests pass** (the first run after starting `next dev` had two timeouts from first-time page compiles; the rerun passed, see §7).
 
 ## 4. Decisions already made (don't reopen without the owner)
 
@@ -125,11 +131,13 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
 - **No toast library and no `loading.tsx`.** Every action already shows inline feedback, and every page already streams behind `<Suspense>`.
 - **Designs are single HTML pages (Phase 9).** Liquid placeholders, a manifest block for the fields, files uploaded per design, JavaScript allowed. No block-based builder. Every rendered page is sandboxed (CSP `sandbox`, opaque origin, `connect-src 'none'`). The starter designs live in the backend's `templates/`: Royal Marigold and Sage & Linen (ported from the old React designs) and Saffron Ghat (2026-12-07, written as HTML; it covers the feature list of the owner's reference invitation with original artwork: opening temple doors, synthesised tanpura music, swipeable event cards, an embedded venue map, meet the couple, RSVP link, things to know, Instagram/live-stream links), and Starlit Mandir (2026-12-07, the owner asked for the look, components and animations of the reference invitation: the same scene sequence, palette, free Google Fonts and kinds of motion, with all-new SVG artwork and text: an aurora sky over a hilltop temple with parallax, a purple damask invitation with a kalash medallion, gold oval frames with bows for events (a photo or a coloured motif), a paper map card, an envelope that opens, a pink "meet the couple" room with a golden shrine, a photo strip, a scalloped RSVP seal, illustrated notes, a jharokha whose shutters open, a countdown in a dotted night forest, and a synthesised music-box tune that starts on the first tap). Guide: backend `templates/README.md`.
 - **The admin is its own site (Phase 11):** a static Vite + React SPA on Cloudflare Workers (`Trackbud-admin`), no server rendering. The Worker proxies `/api/*` to the API so cookies stay first-party. Admins sign in on it separately from the website.
+- **Discounts (Phase 12, defaults the owner can change):** a percentage off per design (1–90%), optional start and end dates in India time, automatic for everyone, no coupon codes. The price shown and the amount charged both come from `effectivePrice()`; the sale price is rounded to the nearest paisa and is never under ₹1. Orders already paid keep what they paid; a refund returns what was paid.
 - **Invitations live on subdomains**, `https://<slug>.<site>/` (owner's choice, e.g. `https://raj-khushi-wedding.xyz.com/`). Old `/i/<slug>` links redirect. Production needs wildcard DNS and a wildcard domain on Vercel.
 
 ## 5. Waiting on the owner
 
 1. ~~**Say yes or no to merging into `main`**~~ Done 2026-12-11: merged in both repos (Phases 9–10).
+   - **Phase 12:** say yes or no to pushing `phase-12-discounts` (all three repos), then separately to merging it into `main`. The API's migration (`20261215090000_template_discounts`) runs on the next Render deploy. Also check the defaults (percentage, dates, no coupons) are what you want.
    - **Phase 11:** ~~push and merge `phase-11-admin-app`~~ Done 2026-12-11: on `main` in all three repos. **Set `NEXT_PUBLIC_ADMIN_URL` before the website's next deploy**, or its Admin link and the old `/admin` links have nowhere to go.
    - **Deploy the admin app** (`Trackbud-admin/README.md` → "Deploying to Cloudflare"): `pnpm exec wrangler login` then `pnpm deploy`, or connect the repo in Workers Builds; set `API_URL` (the API's public URL) and the `VITE_*` build variables; optionally a custom domain. Then set the API's `ADMIN_URL` and the website's `NEXT_PUBLIC_ADMIN_URL` to its URL, and the same new `CATALOG_REVALIDATE_SECRET` on the API and the website.
 2. **Razorpay:**
@@ -168,7 +176,8 @@ On a fresh machine: without `JWT_ACCESS_SECRET` the API refuses to start (genera
 | Back/forward cache | Off on all pages, because the header's account button reads cookies. Low priority. |
 | Catalog edits and the website's cache | Since Phase 11 the API asks the website to expire its catalog cache after every design change (`CatalogCacheService` → `/internal/catalog-revalidate`). Best effort: if that call fails, or `CATALOG_REVALIDATE_SECRET` isn't set, changes show when the cache expires (minutes). |
 | Frontend tests | Playwright since 10a: 17 browser tests in `e2e/` (sign-out regression, header highlight, account menu, phone width; since 10b the dashboard tabs, profile, password change, the delete dialog and a receipt, including the print view; since 10e the show-password button, on desktop and phone; since Phase 11 the Admin link and the `/admin` redirect). The admin tests (suspend/reactivate, taking a link offline) moved to `Trackbud-admin/e2e` (14 tests, with My account since 11b). Still missing: browse → buy → edit → publish, and component tests for the form generator. |
-| Not built (by choice) | RSVP form and list, partial refunds, a block-based design builder, version history for design pages, guest page-view counts. (Role changes and self-service deletion were added in Phase 10.) |
+| Discount timing on the website | The catalog cache can show an offer up to about a minute late or early (the `discount-windows` job runs once a minute). Checkout always charges by the server's clock, and the checkout panel asks the customer to confirm a changed amount before Razorpay opens. |
+| Not built (by choice) | Coupon codes, discounts on all designs at once, fixed-amount discounts (Phase 12 chose a percentage per design), RSVP form and list, partial refunds, a block-based design builder, version history for design pages, guest page-view counts. (Role changes and self-service deletion were added in Phase 10.) |
 
 ## 7. Gotchas (this machine and toolchain)
 

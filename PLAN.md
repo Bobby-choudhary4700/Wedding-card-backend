@@ -146,7 +146,7 @@ Field types for v1: `text`, `textarea`, `date`, `time`, `url`, `color`, `select`
 
 ### 4.3 Payments (Razorpay)
 
-1. `POST /orders { templateSlug }`. The server looks up the price, creates a Razorpay order, stores an `Order(status=CREATED)`, and returns `{ orderId, razorpayOrderId, amount, currency, keyId }`.
+1. `POST /orders { templateSlug }`. The server looks up the price (the sale price while an admin-set discount is on: `effectivePrice()`, Phase 12), creates a Razorpay order, stores an `Order(status=CREATED)`, and returns `{ orderId, razorpayOrderId, amount, currency, keyId }`.
 2. The frontend opens Razorpay Checkout.js with those values.
 3. On success, the frontend calls `POST /orders/verify { razorpayOrderId, razorpayPaymentId, razorpaySignature }`. The server checks `HMAC_SHA256(order_id|payment_id, key_secret)`, marks the order `PAID`, and creates the `Invitation` filled with `defaultData`. It returns `invitationId`.
 4. `POST /webhooks/razorpay` handles `payment.captured` / `payment.failed` and is verified against the raw body with the webhook secret. It is the backup path if the user closes the tab before step 3.
@@ -182,8 +182,8 @@ Field types for v1: `text`, `textarea`, `date`, `time`, `url`, `color`, `select`
 | `Session` | One signed-in device | Hashed refresh secret, plus `previousTokenHash`/`rotatedAt` for race-safe rotation; `expiresAt`, `lastUsedAt` |
 | `VerificationToken` | Email-verify, password-reset and email-change links | `type` enum (`EMAIL_VERIFY`/`PASSWORD_RESET`/`EMAIL_CHANGE`, with `newEmail`), hashed, single-use (`usedAt`) |
 | `TemplateAsset` | A file a design uses | `templateId`, `name` (unique per design), `key`, `mimeType`, `sizeBytes` |
-| `Template` | A design for sale | `slug`, `html` (the page with its manifest), `category`, `priceInPaise`, `schema` + `schemaVersion`, `defaultData`, optional `share` patterns, `isActive`, `sortOrder`, R2 `thumbnailKey`/`previewImageKeys` |
-| `Order` | One purchase attempt | `amountInPaise` copied from the template, `status` (`CREATED`/`PAID`/`REFUNDED`), unique `razorpayOrderId`, `razorpayPaymentId` and `razorpayRefundId`; `refundedAt`, `refundedById`; `receiptNumber` (per financial year, via `ReceiptCounter`) and `paymentMethod` once paid |
+| `Template` | A design for sale | `slug`, `html` (the page with its manifest), `category`, `priceInPaise` (the usual price), optional discount (`discountPercent` 1–90, `discountStartsAt`, `discountEndsAt`), `schema` + `schemaVersion`, `defaultData`, optional `share` patterns, `isActive`, `sortOrder`, R2 `thumbnailKey`/`previewImageKeys` |
+| `Order` | One purchase attempt | `amountInPaise` (what's charged, after any discount), `listPriceInPaise` + `discountPercent` when a discount applied, `status` (`CREATED`/`PAID`/`REFUNDED`), unique `razorpayOrderId`, `razorpayPaymentId` and `razorpayRefundId`; `refundedAt`, `refundedById`; `receiptNumber` (per financial year, via `ReceiptCounter`) and `paymentMethod` once paid |
 | `AdminAction` | The admin activity log | `adminId` (kept: admins with log entries can't be hard-deleted), `action`, `targetType` + `targetId` (no foreign key, so entries outlive their target), `details` JSON (never secrets) |
 | `Invitation` | A customer's invitation, one per paid order | Unique `orderId` and `slug`, `data` JSON, `status` (`DRAFT`/`PUBLISHED`), `allowIndex`, `publishedAt`; `disabledAt`, `disabledReason` (`ADMIN`/`ACCOUNT_SUSPENDED`), `disabledNote` (shown to the owner) and `disabledById` when the site team takes it offline |
 | `Media` | An uploaded photo | Belongs to an invitation (cascade delete), unique storage `key`, `confirmedAt` set once the file arrives |
@@ -214,16 +214,16 @@ All routes are prefixed `/v1`. 🔓 = public, 🔒 = logged in, 👑 = admin.
 **Templates**
 | Method | Path | |
 |---|---|---|
-| GET | `/templates?category=&q=&sort=&page=` | 🔓 |
+| GET | `/templates?category=&q=&sort=&page=` | 🔓 Each design's `price` is `{ amountInPaise, currency, discount }`: `amountInPaise` is what checkout charges now; `discount` is `{ listPriceInPaise, percent, endsAt }` while an offer is on, else null. The price sorts use the current price |
 | GET | `/templates/categories` | 🔓 |
 | GET | `/templates/:slug` | 🔓 (includes schema + defaultData) |
 | GET | `/templates/:slug/page` | 🔓 the design rendered with its sample content (HTML, sandbox CSP, framable by the frontend only) |
 | GET | `/admin/templates` | 👑 every design (hidden ones too) with paid-order counts, plus the category list |
-| PATCH | `/admin/templates/:id` | 👑 catalog fields only: `name`, `description`, `category`, `tags`, `priceInPaise`, `isActive`, `sortOrder`, `seoTitle`, `seoDescription` (strict: anything else is a 400) |
+| PATCH | `/admin/templates/:id` | 👑 catalog fields only: `name`, `description`, `category`, `tags`, `priceInPaise`, `isActive`, `sortOrder`, `seoTitle`, `seoDescription`, and the discount: `discountPercent` (1–90 or null, which also clears the dates), `discountStartsAt` / `discountEndsAt` (ISO times with offset, or null). 400 `VALIDATION_ERROR` with a field path for dates without a percent, an end not after the start or in the past, or a sale price under ₹1 (strict: anything else is a 400) |
 | POST | `/admin/templates/check` | 👑 `{ html, templateId? }` → `{ ok, problems, warnings, manifest, assetNames }`. Nothing is saved |
 | POST | `/admin/templates/preview` | 👑 `{ html, templateId?, data? }` → `{ html, warnings }`; 400 `TEMPLATE_INVALID` |
 | POST | `/admin/templates` | 👑 `{ html, slug, name, description, category, tags?, priceInPaise }` → `{ id, slug }`. Created hidden; 409 `TEMPLATE_SLUG_TAKEN` |
-| GET | `/admin/templates/:id` | 👑 catalog fields, `html`, `assets`, `missingAssets`, `paidOrders`, `invitations` |
+| GET | `/admin/templates/:id` | 👑 catalog fields (the list too: plus `currentPriceInPaise` and `discountState`: `none`, `scheduled`, `active`, `ended`), `html`, `assets`, `missingAssets`, `paidOrders`, `invitations` |
 | PUT | `/admin/templates/:id/html` | 👑 `{ html }`. 409 `TEMPLATE_INCOMPATIBLE` (lists invitations) if existing content would stop validating |
 | DELETE | `/admin/templates/:id` | 👑 409 `TEMPLATE_HAS_ORDERS` if it was ever ordered |
 | PUT | `/admin/templates/:id/assets/:name` | 👑 raw file body; type from the extension (images, fonts, audio, video, js, css), ≤ 60 per design. `thumbnail.*` becomes the catalog picture |
@@ -232,7 +232,7 @@ All routes are prefixed `/v1`. 🔓 = public, 🔒 = logged in, 👑 = admin.
 **Orders & payments**
 | Method | Path | |
 |---|---|---|
-| POST | `/orders` | 🔒 `{ templateSlug }` → Checkout.js options. The price comes from the DB, and an unpaid order is reused for 30 min. 503 `PAYMENTS_UNAVAILABLE` without keys |
+| POST | `/orders` | 🔒 `{ templateSlug }` → Checkout.js options. The price comes from the DB (after any discount, by the server's clock), and an unpaid order with the same amount is reused for 30 min. Orders (here, `/orders/:id` and the admin's) carry `listPriceInPaise` and `discountPercent`. 503 `PAYMENTS_UNAVAILABLE` without keys |
 | POST | `/orders/verify` | 🔒 `{ razorpayOrderId, razorpayPaymentId, razorpaySignature }` → `{ orderId, status, invitationId }`. Idempotent |
 | GET | `/orders`, `/orders/:id` | 🔒 owner |
 | POST | `/webhooks/razorpay` | 🔓 Raw-body HMAC, deduped by `X-Razorpay-Event-Id`; handles `payment.captured`/`order.paid` (amount-checked) and `refund.created`/`refund.processed`/`refund.failed` |
@@ -798,13 +798,29 @@ Asked by the owner: "in the admin panel there is no functionality where admin ca
 - [x] No API or website changes: both endpoints already existed (Phase 10b)
 - [x] Playwright: a second test admin (`selfAdmin`) asks to change its email, then changes its password and signs in with the new one (14 admin tests)
 
+### Phase 12 — Discounts set by the admin ✅ (code done 2026-12-15, on branch `phase-12-discounts`)
+Asked by the owner: "implement the discount functionality on the template which is decided by admin". The owner skipped the options question, so the recommended defaults were used: **a percentage off (1–90%), optional start and end dates, applied automatically to everyone (no coupon codes)**. The owner can change any of these.
+- [x] API: `Template.discountPercent` / `discountStartsAt` / `discountEndsAt` (DB check: 1–90); `Order.listPriceInPaise` / `discountPercent` record the offer on each order
+- [x] API: one rule, `effectivePrice()` in `src/modules/templates/pricing.ts`, used by both the public catalog and `createCheckout`, so the shown price and the charge can't disagree. Rounded to the nearest paisa; never under ₹1
+- [x] API: `PATCH /admin/templates/:id` takes the discount (cross-field checks, activity-log details); price sorts use the current price
+- [x] API: a once-a-minute job (`discount-windows`) expires the website's catalog cache when a scheduled offer starts or ends
+- [x] Website: `PriceTag` shows the sale price, the usual price struck through and "% off" on the cards, the design page (with "Offer ends …"), the preview bar and the social image; JSON-LD `price` is the sale price with `priceValidUntil`
+- [x] Website: checkout lists the usual price and the offer; if the price changed since the page loaded (an offer started or ended), the Pay button stops, shows the new amount, and the next click pays it. Receipts show the offer line
+- [x] Website: Terms (§3: you pay the price shown at checkout; offers that start or end later change nothing) and Refund Policy (we refund what you paid) updated, `lastUpdated` 2026-12-15
+- [x] Admin app: a Discount section on the design page (percent, start and end in India time, a live "customers pay ₹X" preview, the current state, Clear discount); the designs list shows sale and scheduled offers; the order page and the activity log show the discount
+- [x] Tests: API unit tests for the rounding and the window edges, e2e tests for the catalog and checkout amounts, scheduled offers, validation and the job; an admin Playwright test sets 20% off, sees it on the website, then clears it
+
+> **Notes (Phase 12):**
+> - The website's catalog is cached for minutes, so for up to a minute after an offer starts or ends the page can show the old price. Checkout always charges by the server's clock, and the checkout guard makes the customer confirm the new amount first.
+> - The admin form sends discount fields only when they changed, because the API refuses an end date in the past (so an offer that already ended doesn't block saving the name).
+
 ---
 
 ## 10. Testing strategy
 
-- **Backend (done):** unit tests (149 after Phase 11) for auth, signatures, `schemaToZod`, the template engine (escaping, static checks, CSP), logging and more; e2e tests (152 after Phase 11, Vitest + Supertest against the local database) for auth, templates, orders and webhooks, the editor and uploads, publishing, hardening, the admin API, and HTML designs (admin flow, rendered pages and their CSP, previews, reserved links, the Origin check), the account area, admin customer management and invitation links.
+- **Backend (done):** unit tests (153 after Phase 12) for auth, signatures, `schemaToZod`, the template engine (escaping, static checks, CSP), logging and more; e2e tests (156 after Phase 12, Vitest + Supertest against the local database) for auth, templates, orders and webhooks, the editor and uploads, publishing, hardening, the admin API, and HTML designs (admin flow, rendered pages and their CSP, previews, reserved links, the Origin check), the account area, admin customer management, invitation links and discounts.
 - **Frontend:** Playwright (`e2e/`, 17 tests after Phase 11) covers sign-in and account switching, the header (including the Admin link and the old `/admin` redirect), the account area and receipts, and the show-password button.
-- **Admin app:** Playwright (`Trackbud-admin/e2e/`, 14 tests) covers sign-in (admins, non-admins, wrong password, `next`), the admin's own email and password (My account), suspend/reactivate, taking a link offline and back online, a catalog edit showing on the website, and the layout on desktop and a phone. Still to do: component tests for the form generator, and the main path: browse → buy → (Razorpay stubbed or test mode) → edit → publish.
+- **Admin app:** Playwright (`Trackbud-admin/e2e/`, 15 tests) covers sign-in (admins, non-admins, wrong password, `next`), the admin's own email and password (My account), suspend/reactivate, taking a link offline and back online, a catalog edit and a discount showing on the website, and the layout on desktop and a phone. Still to do: component tests for the form generator, and the main path: browse → buy → (Razorpay stubbed or test mode) → edit → publish.
 - Use Razorpay **test mode** keys everywhere until launch.
 
 ## 11. Risks & notes
@@ -818,11 +834,12 @@ Asked by the owner: "in the admin panel there is no functionality where admin ca
 
 ## 12. What's next
 
-Phases 0–11 are built (Phase 10: bug fixes and navigation, the customer account area, admin customer management and invitation links; Phase 11: the admin app on its own). The remaining work, in order (details in HANDOFF.md §5–§8):
+Phases 0–12 are built (Phase 10: bug fixes and navigation, the customer account area, admin customer management and invitation links; Phase 11: the admin app on its own; Phase 12: admin-set discounts). The remaining work, in order (details in HANDOFF.md §5–§8):
 
 **Owner's steps**
 - [x] Approve merging the phase branches into `main` (done 2026-12-11 for Phases 9–10)
 - [x] Approve merging `phase-11-admin-app` into `main` (done 2026-12-11, all three repos)
+- [ ] Approve pushing and merging `phase-12-discounts` (all three repos)
 - [ ] Deploy the admin app to Cloudflare (`Trackbud-admin/README.md`) and set `ADMIN_URL`, `NEXT_PUBLIC_ADMIN_URL` and `CATALOG_REVALIDATE_SECRET`
 - [ ] Razorpay: ~~test keys → one test payment~~ (done 2026-12-07) → fix refunds on the Razorpay account → webhook (including refund events) → live keys after activation
 - [ ] Cloudflare R2 bucket, token, custom domain and CORS; SMTP provider
@@ -838,6 +855,7 @@ Phases 0–11 are built (Phase 10: bug fixes and navigation, the customer accoun
 - [x] **Phase 10e** (2026-12-11): an eye button on every password field to show what was typed
 - [x] **Phase 11** (2026-12-11): the admin moved to its own Vite + React app (`Trackbud-admin`) for Cloudflare Workers
 - [x] **Phase 11b** (2026-12-11): My account in the admin app (the admin's own email and password)
+- [x] **Phase 12** (2026-12-15, branch `phase-12-discounts`): discounts set by the admin per design (percentage, optional dates, automatic)
 - [ ] Fix the dev-only instant-navigation/prerender warnings on `/`, `/templates/[slug]`, `/templates/category/[category]` and `/templates/royal-marigold/preview` (HANDOFF.md §6)
 - [ ] Frontend tests: Playwright smoke test of the main path (browse → buy → edit → publish); component tests for the form generator
 - [ ] Optional, if wanted: RSVP form and list, more designs, partial refunds, guest page-view counts (needs a Privacy Policy change)

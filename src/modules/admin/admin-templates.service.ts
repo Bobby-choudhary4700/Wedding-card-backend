@@ -18,6 +18,7 @@ import {
   type CompiledTemplate,
 } from '../templates/template-html.js';
 import { CatalogCacheService } from '../templates/catalog-cache.service.js';
+import { discountView, type DiscountView } from '../templates/pricing.js';
 import type { TemplateManifest } from '../templates/template-manifest.js';
 import { TemplatePagesService } from '../templates/template-pages.service.js';
 import { schemaToZod } from '../templates/template-schema.js';
@@ -42,7 +43,7 @@ export interface TemplateCheckResult {
   assetNames: string[];
 }
 
-export interface AdminTemplateDetail {
+export interface AdminTemplateDetail extends DiscountView {
   id: string;
   slug: string;
   name: string;
@@ -135,6 +136,7 @@ export class AdminTemplatesService {
       category: t.category,
       tags: t.tags,
       priceInPaise: t.priceInPaise,
+      ...discountView(t),
       isActive: t.isActive,
       sortOrder: t.sortOrder,
       seoTitle: t.seoTitle,

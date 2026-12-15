@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { TEMPLATE_CATEGORIES } from '../templates/template-categories.js';
 import { MAX_HTML_BYTES } from '../templates/template-html.js';
 import { templateSlugSchema } from '../templates/template-manifest.js';
+import { MAX_DISCOUNT_PERCENT } from '../templates/pricing.js';
 
 export const adminIdParamSchema = z.string().regex(/^[a-z0-9]{10,40}$/);
 
@@ -153,9 +154,32 @@ const catalogFields = {
   seoDescription: z.string().trim().max(160).nullable(),
 };
 
+/** An ISO time with a zone ("2026-12-20T00:00:00+05:30"), or null to clear it. */
+const discountTime = z.iso
+  .datetime({ offset: true, message: 'Enter a date and time' })
+  .transform((s) => new Date(s))
+  .nullable();
+
+/**
+ * A discount (Phase 12): a whole percentage off the price, with an optional
+ * window. `discountPercent: null` switches it off (and clears the dates).
+ * Cross-field rules (end after start, ≥ ₹1 after the discount) are checked
+ * in AdminCatalogService against the saved values.
+ */
+const discountFields = {
+  discountPercent: z
+    .number()
+    .int('Use a whole number')
+    .min(1, 'At least 1%')
+    .max(MAX_DISCOUNT_PERCENT, `At most ${MAX_DISCOUNT_PERCENT}%`)
+    .nullable(),
+  discountStartsAt: discountTime,
+  discountEndsAt: discountTime,
+};
+
 /** Catalog fields an admin may change. The HTML is replaced separately. */
 export const updateTemplateSchema = z
-  .strictObject(catalogFields)
+  .strictObject({ ...catalogFields, ...discountFields })
   .partial()
   .refine((v) => Object.keys(v).length > 0, 'Nothing to update');
 export type UpdateTemplateInput = z.infer<typeof updateTemplateSchema>;

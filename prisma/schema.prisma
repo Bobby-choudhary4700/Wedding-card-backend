@@ -134,7 +134,14 @@ model Template {
   /// One of the slugs in src/modules/templates/template-categories.ts.
   category         String
   tags             String[]
+  /// The usual price. What's charged is effectivePrice() (src/modules/templates/pricing.ts).
   priceInPaise     Int
+  /// Percentage off priceInPaise (1–90), set by an admin; null = no discount.
+  discountPercent  Int?
+  /// Optional window for the discount: on from discountStartsAt (null = now)
+  /// until before discountEndsAt (null = until switched off).
+  discountStartsAt DateTime?
+  discountEndsAt   DateTime?
   /// R2 object keys; public URLs are built from R2_PUBLIC_URL.
   thumbnailKey     String?
   previewImageKeys String[] @default([])
@@ -197,7 +204,11 @@ model Order {
   id                String      @id @default(cuid())
   userId            String
   templateId        String
+  /// What's charged: the design's price at checkout, after any discount.
   amountInPaise     Int
+  /// Set when a discount applied: the usual price and the percentage off, for the receipt.
+  listPriceInPaise  Int?
+  discountPercent   Int?
   currency          String      @default("INR")
   status            OrderStatus @default(CREATED)
   razorpayOrderId   String      @unique

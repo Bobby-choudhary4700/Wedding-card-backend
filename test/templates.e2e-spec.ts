@@ -93,7 +93,7 @@ describe('Templates (e2e)', () => {
       description: 'Festive e2e design',
       category: 'indian',
       tags: ['zxq-festive'],
-      price: { amountInPaise: 149900, currency: 'INR' },
+      price: { amountInPaise: 149900, currency: 'INR', discount: null },
       thumbnailUrl: null,
     });
   });

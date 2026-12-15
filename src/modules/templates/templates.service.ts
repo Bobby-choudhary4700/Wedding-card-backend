@@ -1,14 +1,24 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma, Template } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { effectivePrice } from './pricing.js';
 import { TEMPLATE_CATEGORIES } from './template-categories.js';
 import { TemplatePagesService } from './template-pages.service.js';
 import type { TemplateSchema } from './template-schema.js';
 import type { ListTemplatesQuery } from './templates.schemas.js';
 
+/** What a design costs now (see pricing.ts): exactly what checkout charges. */
 export interface Price {
   amountInPaise: number;
   currency: 'INR';
+  /** Set while a discount is on. */
+  discount: {
+    /** The usual price, shown struck through. */
+    listPriceInPaise: number;
+    percent: number;
+    /** ISO time the offer ends, or null if it runs until switched off. */
+    endsAt: string | null;
+  } | null;
 }
 
 /** Catalog card. Deliberately excludes the schema and sample data. */
@@ -50,8 +60,9 @@ const ORDER_BY: Record<
 > = {
   featured: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
   newest: [{ createdAt: 'desc' }],
-  'price-asc': [{ priceInPaise: 'asc' }, { sortOrder: 'asc' }],
-  'price-desc': [{ priceInPaise: 'desc' }, { sortOrder: 'asc' }],
+  // Price sorts are finished in memory, on the price after discounts.
+  'price-asc': [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+  'price-desc': [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
 };
 
 @Injectable()
@@ -73,17 +84,39 @@ export class TemplatesService {
         ],
       }),
     };
-    const [total, rows] = await this.prisma.$transaction([
-      this.prisma.template.count({ where }),
-      this.prisma.template.findMany({
+    const skip = (query.page - 1) * query.pageSize;
+    let total: number;
+    let items: TemplateSummary[];
+    if (query.sort === 'price-asc' || query.sort === 'price-desc') {
+      // Discounts change the order, and the database doesn't know the price
+      // after them. The catalog is a few dozen designs, so sort them all here.
+      const rows = await this.prisma.template.findMany({
         where,
         orderBy: ORDER_BY[query.sort],
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
-      }),
-    ]);
+      });
+      const direction = query.sort === 'price-asc' ? 1 : -1;
+      const sorted = rows
+        .map((t) => this.toSummary(t))
+        .sort(
+          (a, b) => direction * (a.price.amountInPaise - b.price.amountInPaise),
+        ); // stable: equal prices keep the featured order
+      total = sorted.length;
+      items = sorted.slice(skip, skip + query.pageSize);
+    } else {
+      const [count, rows] = await this.prisma.$transaction([
+        this.prisma.template.count({ where }),
+        this.prisma.template.findMany({
+          where,
+          orderBy: ORDER_BY[query.sort],
+          skip,
+          take: query.pageSize,
+        }),
+      ]);
+      total = count;
+      items = rows.map((t) => this.toSummary(t));
+    }
     return {
-      items: rows.map((t) => this.toSummary(t)),
+      items,
       page: query.page,
       pageSize: query.pageSize,
       total,
@@ -125,7 +158,7 @@ export class TemplatesService {
       description: t.description,
       category: t.category,
       tags: t.tags,
-      price: { amountInPaise: t.priceInPaise, currency: 'INR' },
+      price: toPrice(t),
       thumbnailUrl: t.thumbnailKey
         ? this.pages.absoluteFileUrl(t.thumbnailKey)
         : null,
@@ -147,4 +180,18 @@ export class TemplatesService {
       },
     };
   }
+}
+
+/** The public price of a design right now. */
+export function toPrice(t: Template, now: Date = new Date()): Price {
+  const { amountInPaise, discount } = effectivePrice(t, now);
+  return {
+    amountInPaise,
+    currency: 'INR',
+    discount: discount && {
+      listPriceInPaise: discount.listPriceInPaise,
+      percent: discount.percent,
+      endsAt: discount.endsAt?.toISOString() ?? null,
+    },
+  };
 }

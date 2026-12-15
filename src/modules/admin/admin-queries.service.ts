@@ -5,6 +5,7 @@ import type {
   Role,
 } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { discountView, type DiscountView } from '../templates/pricing.js';
 import {
   AdminAuditService,
   type AdminActionRow,
@@ -23,6 +24,9 @@ export interface AdminOrderRow {
   id: string;
   status: OrderStatus;
   amountInPaise: number;
+  /** Set when a discount applied: the usual price and the percentage off. */
+  listPriceInPaise: number | null;
+  discountPercent: number | null;
   currency: string;
   createdAt: string;
   paidAt: string | null;
@@ -89,7 +93,7 @@ export interface AdminUserDetail extends AdminUserRow {
   activity: AdminActionRow[];
 }
 
-export interface AdminTemplateRow {
+export interface AdminTemplateRow extends DiscountView {
   id: string;
   slug: string;
   name: string;
@@ -428,6 +432,7 @@ export class AdminQueriesService {
       }),
     ]);
     const counts = new Map(paid.map((p) => [p.templateId, p._count._all]));
+    const now = new Date();
     return rows.map((t) => ({
       id: t.id,
       slug: t.slug,
@@ -436,6 +441,7 @@ export class AdminQueriesService {
       category: t.category,
       tags: t.tags,
       priceInPaise: t.priceInPaise,
+      ...discountView(t, now),
       isActive: t.isActive,
       sortOrder: t.sortOrder,
       seoTitle: t.seoTitle,
@@ -632,6 +638,8 @@ function toOrderRow(o: OrderWithRelations): AdminOrderRow {
     id: o.id,
     status: o.status,
     amountInPaise: o.amountInPaise,
+    listPriceInPaise: o.listPriceInPaise,
+    discountPercent: o.discountPercent,
     currency: o.currency,
     createdAt: o.createdAt.toISOString(),
     paidAt: o.paidAt?.toISOString() ?? null,

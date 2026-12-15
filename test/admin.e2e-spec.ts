@@ -1,6 +1,7 @@
 import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import request from 'supertest';
+import { MaintenanceService } from '../src/modules/maintenance/maintenance.service.js';
 import { signForTest } from '../src/modules/payments/signatures.js';
 import { syncTemplates } from '../src/modules/templates/template-sync.js';
 import {
@@ -603,6 +604,200 @@ describe('Admin dashboard API (e2e)', () => {
           .expect(400);
         expect(res.body.error.code).toBe('VALIDATION_ERROR');
       }
+    });
+
+    describe('discounts', () => {
+      const DAY = 24 * 60 * 60 * 1000;
+      const inDays = (n: number) =>
+        new Date(Date.now() + n * DAY).toISOString();
+      const patch = (body: object) =>
+        http()
+          .patch(`/v1/admin/templates/${templateId}`)
+          .set('Cookie', admin.cookies)
+          .send(body);
+      const publicPrice = async () =>
+        (await http().get(`/v1/templates/${TPL}`).expect(200)).body.price;
+
+      afterAll(async () => {
+        await t.prisma.template.update({
+          where: { id: templateId },
+          data: {
+            discountPercent: null,
+            discountStartsAt: null,
+            discountEndsAt: null,
+          },
+        });
+      });
+
+      it('shows a discount in the catalog and charges it at checkout', async () => {
+        await patch({ discountPercent: 20 }).expect(204);
+        // 20% off ₹1,499 = ₹1,199.20, to the paisa.
+        expect(await publicPrice()).toEqual({
+          amountInPaise: 119920,
+          currency: 'INR',
+          discount: { listPriceInPaise: PRICE, percent: 20, endsAt: null },
+        });
+        const listed = await http()
+          .get('/v1/templates')
+          .query({ sort: 'price-asc', pageSize: 48 })
+          .expect(200);
+        expect(
+          listed.body.items.find((x: { slug: string }) => x.slug === TPL)?.price
+            .amountInPaise,
+        ).toBe(119920);
+
+        const buyer = await signUp('discount');
+        const checkout = await http()
+          .post('/v1/orders')
+          .set('Cookie', buyer.cookies)
+          .set('X-Forwarded-For', randomIp())
+          .send({ templateSlug: TPL, amountInPaise: 100 })
+          .expect(201);
+        expect(checkout.body.amountInPaise).toBe(119920);
+        expect(t.gateway.created.at(-1)).toMatchObject({
+          amountInPaise: 119920,
+        });
+        const order = await t.prisma.order.findUniqueOrThrow({
+          where: { id: checkout.body.orderId },
+        });
+        expect(order).toMatchObject({
+          amountInPaise: 119920,
+          listPriceInPaise: PRICE,
+          discountPercent: 20,
+        });
+
+        const detail = await http()
+          .get(`/v1/admin/templates/${templateId}`)
+          .set('Cookie', admin.cookies)
+          .expect(200);
+        expect(detail.body).toMatchObject({
+          priceInPaise: PRICE,
+          discountPercent: 20,
+          discountState: 'active',
+          currentPriceInPaise: 119920,
+        });
+        const [entry] = await t.prisma.adminAction.findMany({
+          where: { targetId: templateId, action: 'template.update' },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        });
+        expect(entry.details).toMatchObject({
+          discount: { percent: 20, startsAt: null, endsAt: null },
+        });
+      });
+
+      it('a scheduled discount only applies inside its window', async () => {
+        const startsAt = inDays(1);
+        const endsAt = inDays(2);
+        await patch({
+          discountPercent: 30,
+          discountStartsAt: startsAt,
+          discountEndsAt: endsAt,
+        }).expect(204);
+        expect(await publicPrice()).toEqual({
+          amountInPaise: PRICE,
+          currency: 'INR',
+          discount: null,
+        });
+        const detail = await http()
+          .get(`/v1/admin/templates/${templateId}`)
+          .set('Cookie', admin.cookies)
+          .expect(200);
+        expect(detail.body).toMatchObject({
+          discountState: 'scheduled',
+          currentPriceInPaise: PRICE,
+          discountStartsAt: startsAt,
+          discountEndsAt: endsAt,
+        });
+
+        // Started an hour ago, ends tomorrow: on, and the end is public.
+        await t.prisma.template.update({
+          where: { id: templateId },
+          data: { discountStartsAt: new Date(Date.now() - 60 * 60 * 1000) },
+        });
+        expect(await publicPrice()).toEqual({
+          amountInPaise: 104930,
+          currency: 'INR',
+          discount: { listPriceInPaise: PRICE, percent: 30, endsAt },
+        });
+
+        // Switching it off clears the window too.
+        await patch({ discountPercent: null }).expect(204);
+        expect(
+          await t.prisma.template.findUniqueOrThrow({
+            where: { id: templateId },
+            select: {
+              discountPercent: true,
+              discountStartsAt: true,
+              discountEndsAt: true,
+            },
+          }),
+        ).toEqual({
+          discountPercent: null,
+          discountStartsAt: null,
+          discountEndsAt: null,
+        });
+        expect((await publicPrice()).discount).toBeNull();
+      });
+
+      it('rejects bad discounts, on the right field', async () => {
+        for (const [body, path] of [
+          [{ discountPercent: 0 }, 'discountPercent'],
+          [{ discountPercent: 91 }, 'discountPercent'],
+          [{ discountPercent: 12.5 }, 'discountPercent'],
+          [{ discountPercent: '10' }, 'discountPercent'],
+          [{ discountStartsAt: 'tomorrow' }, 'discountStartsAt'],
+          [{ discountEndsAt: '2026-12-20T10:00:00' }, 'discountEndsAt'], // no zone
+          [
+            {
+              discountPercent: 10,
+              discountStartsAt: inDays(2),
+              discountEndsAt: inDays(1),
+            },
+            'discountEndsAt',
+          ],
+          [
+            { discountPercent: 10, discountEndsAt: inDays(-1) },
+            'discountEndsAt',
+          ],
+          [{ discountEndsAt: inDays(1) }, 'discountPercent'], // no discount set
+          [{ priceInPaise: 100, discountPercent: 50 }, 'discountPercent'], // < ₹1
+        ] as const) {
+          const res = await patch(body).expect(400);
+          expect(res.body.error.code).toBe('VALIDATION_ERROR');
+          expect(res.body.error.details).toContainEqual(
+            expect.objectContaining({ path }),
+          );
+        }
+        // Nothing was saved.
+        expect(
+          await t.prisma.template.findUniqueOrThrow({
+            where: { id: templateId },
+            select: { priceInPaise: true, discountPercent: true },
+          }),
+        ).toEqual({ priceInPaise: PRICE, discountPercent: null });
+      });
+
+      it('the scheduler notices when a discount starts or ends', async () => {
+        const maintenance = t.app.get(MaintenanceService);
+        const endsAt = new Date(Date.now() + 60 * 1000);
+        await t.prisma.template.update({
+          where: { id: templateId },
+          data: { discountPercent: 10, discountEndsAt: endsAt },
+        });
+        // Read-only, and the website call is off in tests.
+        expect(
+          await maintenance.refreshCatalogIfDiscountsChanged(
+            new Date(endsAt.getTime() + 60 * 1000),
+          ),
+        ).toBeGreaterThanOrEqual(1);
+        // Already handled: the next minute finds nothing new.
+        expect(
+          await maintenance.refreshCatalogIfDiscountsChanged(
+            new Date(endsAt.getTime() + 120 * 1000),
+          ),
+        ).toBe(0);
+      });
     });
 
     it("re-seeding keeps the admin's catalog edits, unless reset", async () => {

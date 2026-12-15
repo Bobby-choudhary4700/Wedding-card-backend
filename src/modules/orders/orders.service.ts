@@ -32,6 +32,7 @@ import {
   financialYearOf,
   formatReceiptNumber,
 } from './receipts.js';
+import { effectivePrice } from '../templates/pricing.js';
 
 /** An unpaid order for the same design is reused for this long (no new Razorpay order on every retry). */
 const REUSE_WINDOW_MS = 30 * 60 * 1000;
@@ -52,6 +53,9 @@ export interface OrderSummary {
   id: string;
   status: Order['status'];
   amountInPaise: number;
+  /** Set when a discount applied: the usual price and the percentage off. */
+  listPriceInPaise: number | null;
+  discountPercent: number | null;
   currency: string;
   createdAt: string;
   paidAt: string | null;
@@ -86,7 +90,10 @@ export class OrdersService {
     private readonly audit: AdminAuditService,
   ) {}
 
-  /** Starts (or resumes) checkout for one design. The price comes from the database. */
+  /**
+   * Starts (or resumes) checkout for one design. The price comes from the
+   * database, after any discount that's on right now (effectivePrice).
+   */
   async createCheckout(
     userId: string,
     templateSlug: string,
@@ -106,12 +113,13 @@ export class OrdersService {
       where: { id: userId },
     });
 
+    const price = effectivePrice(template);
     let order = await this.prisma.order.findFirst({
       where: {
         userId,
         templateId: template.id,
         status: 'CREATED',
-        amountInPaise: template.priceInPaise,
+        amountInPaise: price.amountInPaise,
         createdAt: { gt: new Date(Date.now() - REUSE_WINDOW_MS) },
       },
       orderBy: { createdAt: 'desc' },
@@ -119,7 +127,7 @@ export class OrdersService {
 
     if (!order) {
       const gatewayOrder = await this.gateway.createOrder({
-        amountInPaise: template.priceInPaise,
+        amountInPaise: price.amountInPaise,
         currency: 'INR',
         receipt: `wc_${randomToken(12)}`,
         notes: { userId, template: template.slug },
@@ -128,7 +136,9 @@ export class OrdersService {
         data: {
           userId,
           templateId: template.id,
-          amountInPaise: template.priceInPaise,
+          amountInPaise: price.amountInPaise,
+          listPriceInPaise: price.discount?.listPriceInPaise ?? null,
+          discountPercent: price.discount?.percent ?? null,
           currency: 'INR',
           razorpayOrderId: gatewayOrder.id,
         },
@@ -599,6 +609,8 @@ function toOrderSummary(
     id: o.id,
     status: o.status,
     amountInPaise: o.amountInPaise,
+    listPriceInPaise: o.listPriceInPaise,
+    discountPercent: o.discountPercent,
     currency: o.currency,
     createdAt: o.createdAt.toISOString(),
     paidAt: o.paidAt?.toISOString() ?? null,
