@@ -798,7 +798,7 @@ Asked by the owner: "in the admin panel there is no functionality where admin ca
 - [x] No API or website changes: both endpoints already existed (Phase 10b)
 - [x] Playwright: a second test admin (`selfAdmin`) asks to change its email, then changes its password and signs in with the new one (14 admin tests)
 
-### Phase 12 — Discounts set by the admin ✅ (code done 2026-12-15, on branch `phase-12-discounts`)
+### Phase 12 — Discounts set by the admin ✅ (2026-12-15, merged into `main`)
 Asked by the owner: "implement the discount functionality on the template which is decided by admin". The owner skipped the options question, so the recommended defaults were used: **a percentage off (1–90%), optional start and end dates, applied automatically to everyone (no coupon codes)**. The owner can change any of these.
 - [x] API: `Template.discountPercent` / `discountStartsAt` / `discountEndsAt` (DB check: 1–90); `Order.listPriceInPaise` / `discountPercent` record the offer on each order
 - [x] API: one rule, `effectivePrice()` in `src/modules/templates/pricing.ts`, used by both the public catalog and `createCheckout`, so the shown price and the charge can't disagree. Rounded to the nearest paisa; never under ₹1
@@ -839,7 +839,7 @@ Phases 0–12 are built (Phase 10: bug fixes and navigation, the customer accoun
 **Owner's steps**
 - [x] Approve merging the phase branches into `main` (done 2026-12-11 for Phases 9–10)
 - [x] Approve merging `phase-11-admin-app` into `main` (done 2026-12-11, all three repos)
-- [ ] Approve pushing and merging `phase-12-discounts` (all three repos)
+- [x] Approve pushing and merging `phase-12-discounts` (done 2026-12-15, all three repos)
 - [ ] Deploy the admin app to Cloudflare (`Trackbud-admin/README.md`) and set `ADMIN_URL`, `NEXT_PUBLIC_ADMIN_URL` and `CATALOG_REVALIDATE_SECRET`
 - [ ] Razorpay: ~~test keys → one test payment~~ (done 2026-12-07) → fix refunds on the Razorpay account → webhook (including refund events) → live keys after activation
 - [ ] Cloudflare R2 bucket, token, custom domain and CORS; SMTP provider
@@ -855,7 +855,7 @@ Phases 0–12 are built (Phase 10: bug fixes and navigation, the customer accoun
 - [x] **Phase 10e** (2026-12-11): an eye button on every password field to show what was typed
 - [x] **Phase 11** (2026-12-11): the admin moved to its own Vite + React app (`Trackbud-admin`) for Cloudflare Workers
 - [x] **Phase 11b** (2026-12-11): My account in the admin app (the admin's own email and password)
-- [x] **Phase 12** (2026-12-15, branch `phase-12-discounts`): discounts set by the admin per design (percentage, optional dates, automatic)
+- [x] **Phase 12** (2026-12-15): discounts set by the admin per design (percentage, optional dates, automatic)
 - [ ] Fix the dev-only instant-navigation/prerender warnings on `/`, `/templates/[slug]`, `/templates/category/[category]` and `/templates/royal-marigold/preview` (HANDOFF.md §6)
 - [ ] Frontend tests: Playwright smoke test of the main path (browse → buy → edit → publish); component tests for the form generator
 - [ ] Optional, if wanted: RSVP form and list, more designs, partial refunds, guest page-view counts (needs a Privacy Policy change)
